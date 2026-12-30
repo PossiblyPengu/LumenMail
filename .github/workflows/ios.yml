@@ -1,0 +1,53 @@
+name: iOS release
+
+# Every push to main builds an unsigned IPA and publishes it as a release: v<version>, GitHub's "Latest", carrying
+# LumenMail.ipa, update.json and altstore.json, then the same three files on the rolling `ios-latest` release that the
+# FlareStore source and update feed point at. Pull requests and manual runs build the IPA without publishing it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  # A pull request's older runs are cancelled; pushes to main queue so every push gets its release.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    uses: ./.github/workflows/ios-build.yml
+    secrets: inherit
+
+  # Every green build on main (and only main) is a release: v1.0.<run>, GitHub's "Latest", whose files are then copied
+  # onto the rolling `ios-latest` release — the IPA, the update feed, and the store source FlareStore adds.
+  publish:
+    needs: build
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.build.result == 'success'
+    concurrency:
+      group: ios-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 10   # a few commit subjects for the feed's "what's new"
+
+      - name: Fetch the IPA
+        uses: actions/download-artifact@v7
+        with:
+          name: LumenMail-ipa
+          path: out
+
+      - name: Publish build and update rolling links
+        run: bash Tools/publish-release.sh out "$GITHUB_SHA" "$GITHUB_RUN_ID"

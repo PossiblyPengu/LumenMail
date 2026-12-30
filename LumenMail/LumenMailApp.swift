@@ -7,9 +7,12 @@ import SwiftUI
 
 @main
 struct LumenMailApp: App {
+    @StateObject private var store = MailStore()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environmentObject(store)
         }
     }
 }

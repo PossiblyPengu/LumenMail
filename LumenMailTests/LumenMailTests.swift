@@ -3,13 +3,115 @@
 //  LumenMailTests
 //
 
+import Foundation
 import Testing
 @testable import LumenMail
 
 struct LumenMailTests {
+    let me = SeedData.me
 
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
+    @Test func launchEmailIsHighPriorityWithActionableSteps() {
+        let thread = SeedData.threads().first { $0.id == "t-launch" }!
+        let analysis = Analyzer.analyzeThread(thread, me: me)
+        #expect(analysis.priority == .high)
+        #expect(analysis.needsYou)
+        #expect(analysis.category == .action)
+        #expect(analysis.deadline == "by EOD")
+        #expect(analysis.actionItems.count == 2)
+        #expect(analysis.smartReplies.count == 3)
     }
 
+    @Test func newslettersCanWait() {
+        let thread = SeedData.threads().first { $0.id == "t-rundown" }!
+        let analysis = Analyzer.analyzeThread(thread, me: me)
+        #expect(analysis.category == .newsletter)
+        #expect(!analysis.needsYou)
+        #expect(analysis.actionItems.isEmpty)
+        #expect(analysis.smartReplies.isEmpty)
+    }
+
+    @Test func invoiceAmountStaysInOneSentence() {
+        let thread = SeedData.threads().first { $0.id == "t-invoice" }!
+        let analysis = Analyzer.analyzeThread(thread, me: me)
+        #expect(analysis.summary.contains("$2,480.00"))
+        #expect(analysis.deadline == "by Friday")
+        #expect(analysis.priority == .high)
+    }
+
+    @Test func explicitByDeadlineWins() {
+        let thread = SeedData.threads().first { $0.id == "t-launch" }!
+        let analysis = Analyzer.analyzeThread(thread, me: me)
+        #expect(analysis.deadline == "by EOD")
+    }
+
+    @Test func assistantCatchesUpAndFindsDeadlines() {
+        let threads = SeedData.threads()
+        let catchUp = LocalAssistant.askLocally("Catch me up", threads: threads, me: me)
+        #expect(catchUp.contains("Priya Raman"))
+        #expect(catchUp.contains("Northwind Billing"))
+        let deadlines = LocalAssistant.askLocally("Any deadlines?", threads: threads, me: me)
+        #expect(deadlines.contains("by EOD") || deadlines.contains("by Friday"))
+    }
+
+    @Test func localRewriteMakesDraftFormal() {
+        let draft = "Hey there,\n\nCould you please send me the files ASAP? Thanks so much!"
+        let rewritten = Analyzer.localRewrite(draft, tone: .formal, signatureName: "Alex")
+        #expect(rewritten.contains("Dear Sir or Madam,"))
+        #expect(rewritten.contains("as soon as possible."))
+        #expect(rewritten.contains("Kind regards,\nAlex"))
+    }
+
+    @Test func replyMovesThreadOutOfNeedsYou() {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lumenmail-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = MailStore(fileURL: fileURL)
+        let launch = store.thread(by: "t-launch")!
+        #expect(store.analysis(for: launch).needsYou)
+
+        store.sendReply(
+            threadID: "t-launch",
+            to: [launch.replyRecipient(me: store.me)],
+            body: "Approved. Keep the webinar on Sept 18."
+        )
+
+        let replied = store.thread(by: "t-launch")!
+        #expect(replied.messages.count == 2)
+        #expect(!store.analysis(for: replied).needsYou)
+
+        let reloaded = MailStore(fileURL: fileURL)
+        #expect(reloaded.thread(by: "t-launch")?.messages.count == 2)
+    }
+
+    @Test func draftBecomesSentAfterSending() {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lumenmail-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = MailStore(fileURL: fileURL)
+        let recipient = Person.from(email: "maya@fieldnotes.co")
+        let draftID = store.saveDraft(
+            threadID: nil,
+            to: [recipient],
+            subject: "Hello",
+            body: "Hi Maya,\n\nHello.\n\nBest,\nAlex"
+        )
+        #expect(store.thread(by: draftID)?.folder == .drafts)
+
+        store.sendDraft(
+            threadID: draftID,
+            to: [recipient],
+            subject: "Hello",
+            body: "Hi Maya,\n\nSent.\n\nBest,\nAlex"
+        )
+        #expect(store.thread(by: draftID)?.folder == .sent)
+    }
+
+    @Test func cloudBackendConfigurationValidation() {
+        #expect(AIProviderSettings(baseURL: "https://lumen-mail-ai.example.workers.dev/v1", model: "model").isConfigured)
+        #expect(!AIProviderSettings(baseURL: "", model: "model").isConfigured)
+        #expect(!AIProviderSettings(baseURL: "not a url", model: "model").isConfigured)
+        #expect(!AIProviderSettings(baseURL: "https://lumen-mail-ai.example.workers.dev/v1", model: "").isConfigured)
+    }
 }

@@ -1,0 +1,112 @@
+name: iOS build
+
+# The build: ios.yml calls it for every push, pull request and manual run, and every green build on main is published
+# as a release by ios.yml's publish job.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # GitHub's image for the newest Xcode (macOS 27, Xcode 27.x); the step below pins the exact Xcode on it
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27.2"
+
+      # Every build is a release with a version of its own: the project's major.minor (1.0) and this run's number, as
+      # both the version's last part and the build number — 1.0.495 (495). It only rises, so FlareStore offers the
+      # newest build as the newest. Raise the base major.minor in LumenMail.xcodeproj's MARKETING_VERSION for a bigger
+      # change; the patch number there is not used.
+      - name: Version this build
+        id: version
+        run: |
+          BASE=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION = ([0-9]+\.[0-9]+).*;/\1/p' LumenMail.xcodeproj/project.pbxproj | head -1)
+          [ -n "$BASE" ] || { echo "::error::LumenMail.xcodeproj has no MARKETING_VERSION like 1.0.0"; exit 1; }
+          echo "version=$BASE.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "### Version $BASE.${{ github.run_number }} (build ${{ github.run_number }})" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LumenMail.xcodeproj \
+            -scheme LumenMail \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION=${{ steps.version.outputs.version }} \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build 2>&1 | tee xcodebuild.log
+
+      # xcodebuild's output is not turned into annotations, so a failed build otherwise shows up as a bare "exit code
+      # 65". Put the diagnostics where they can be read without downloading anything.
+      - name: Report compiler diagnostics
+        if: always()
+        run: |
+          {
+            echo "### Swift diagnostics"
+            echo
+            if grep -qE "(error|warning): " xcodebuild.log; then
+              echo '```'
+              grep -E "(error|warning): " xcodebuild.log | sort -u | head -80
+              echo '```'
+            else
+              echo "None."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error: " xcodebuild.log | sort -u | head -40 || true
+
+      # What the build actually produced, checked rather than assumed: a version that didn't take, or a missing asset
+      # catalogue, fails quietly on a device.
+      - name: Check the built app's Info.plist and bundle
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          APP=build/Build/Products/Release-iphoneos/LumenMail.app
+          plutil -p "$APP/Info.plist" | tee info-plist.txt
+          missing=0
+          check() { if ! grep -q "$1" info-plist.txt; then echo "::error::Info.plist is missing $1"; missing=1; fi; }
+          check '"CFBundleIdentifier" => "io.github.possiblypengu.lumenmail"'
+          check "\"CFBundleShortVersionString\" => \"$VERSION\""
+          check "\"CFBundleVersion\" => \"$BUILD\""
+          check '"CFBundleDisplayName" => "Lumen Mail"'
+          [ -f "$APP/Assets.car" ] || { echo "::error::no compiled asset catalogue (app icon)"; missing=1; }
+          du -sh "$APP"
+          ls "$APP" | head -40
+          exit $missing
+
+      - name: Package IPA
+        run: |
+          cd build/Build/Products/Release-iphoneos
+          mkdir -p Payload
+          cp -R LumenMail.app Payload/
+          # The build's debug map is never used on a phone; -S drops only that.
+          before=$(stat -f%z Payload/LumenMail.app/LumenMail)
+          xcrun strip -S Payload/LumenMail.app/LumenMail
+          echo "binary: $before -> $(stat -f%z Payload/LumenMail.app/LumenMail) bytes (debug map stripped)"
+          zip -qry LumenMail.ipa Payload
+          ls -lh LumenMail.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: LumenMail-ipa
+          path: build/Build/Products/Release-iphoneos/LumenMail.ipa
+          if-no-files-found: error
+          # main's builds go on as the ios-latest release and a version's as its own release; this copy is for the
+          # same run's publish step, and for trying a pull request or manual build. Kept three days: artifact storage
+          # is limited on the Free plan.
+          retention-days: 3
