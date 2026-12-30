@@ -186,6 +186,125 @@ enum LocalAssistant {
         return lines.joined(separator: "\n")
     }
 
+    static func askConversationally(
+        _ question: String,
+        threads: [EmailThread],
+        me: Person,
+        history: [ConversationTurn]
+    ) -> String {
+        let query = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let entries = inboxEntries(threads, me: me)
+        guard !entries.isEmpty else {
+            return "Your inbox is empty. New mail will show up here."
+        }
+        guard let previousQuestion = history.last(where: { $0.role == "user" })?.content.lowercased(), !previousQuestion.isEmpty else {
+            return askLocally(question, threads: threads, me: me)
+        }
+        let previousAnswer = history.last(where: { $0.role == "assistant" })?.content ?? ""
+
+        let wantsReply = query.rxMatches(#"\b(what should i (say|reply|write|send)|how should i (reply|respond|answer)|draft (a )?reply|write (a )?reply|reply to (them|him|her|it|that)|what do i say|what to say)\b"#)
+        let wantsMore = query.rxMatches(#"\b(tell me more|more about|more on|what else|elaborate|explain|details)\b"#)
+        let ordinal = ordinalIndex(in: query)
+        let referencesPrevious = ordinal != nil || wantsReply || wantsMore
+            || query.rxMatches(#"\b(that|this|it|them|him|her|those|these|the one)\b"#)
+        guard referencesPrevious else {
+            return askLocally(question, threads: threads, me: me)
+        }
+
+        let candidates = contextEntries(for: previousQuestion, entries: entries)
+        let referenced = referencedEntry(previousAnswer: previousAnswer, candidates: candidates, entries: entries, me: me)
+
+        if let ordinal {
+            let index = ordinal == -1 ? candidates.count - 1 : ordinal - 1
+            guard index >= 0, index < candidates.count else {
+                if candidates.isEmpty { return "There is nothing in that list." }
+                return "That list has only \(candidates.count) \(candidates.count == 1 ? "email" : "emails")."
+            }
+            return followUpText(for: candidates[index], wantsReply: wantsReply, me: me)
+        }
+
+        if let referenced {
+            return followUpText(for: referenced, wantsReply: wantsReply, me: me)
+        }
+
+        if wantsReply {
+            guard let first = sortByPriority(entries.filter { $0.analysis.needsReply }).first else {
+                return "**Nothing needs a reply right now.** You're all clear."
+            }
+            return followUpText(for: first, wantsReply: true, me: me)
+        }
+
+        return askLocally(question, threads: threads, me: me)
+    }
+
+    private static func followUpText(for entry: AssistantEntry, wantsReply: Bool, me: Person) -> String {
+        if wantsReply {
+            let reply = entry.analysis.smartReplies.first?.text ?? defaultLocalReply(for: entry, me: me)
+            return "**A short reply to \(entry.thread.counterpart(me: me).name):**\n\n\(reply)"
+        }
+        var lines = [
+            "**\(entry.thread.counterpart(me: me).name) — \(entry.thread.subject)**",
+            "",
+            entry.analysis.summary
+        ]
+        if let step = entry.analysis.actionItems.first {
+            lines.append("")
+            lines.append("**Next step:** \(step)")
+        }
+        lines.append("")
+        lines.append(MeaningRules.replyExpectationSentence(analysis: entry.analysis))
+        return lines.joined(separator: "\n")
+    }
+
+    private static func defaultLocalReply(for entry: AssistantEntry, me: Person) -> String {
+        let greeting = Analyzer.firstNameOf(entry.thread.latestMessage, me: me)
+        return "Hi \(greeting),\n\nThanks for your email. I have got it and will get back to you shortly.\n\nBest,\n\(me.firstName)"
+    }
+
+    private static func ordinalIndex(in query: String) -> Int? {
+        if query.rxMatches(#"\b(first|1st)\b"#) { return 1 }
+        if query.rxMatches(#"\b(second|2nd)\b"#) { return 2 }
+        if query.rxMatches(#"\b(third|3rd)\b"#) { return 3 }
+        if query.rxMatches(#"\b(last)\b"#) { return -1 }
+        return nil
+    }
+
+    private static func contextEntries(for previousQuestion: String, entries: [AssistantEntry]) -> [AssistantEntry] {
+        if previousQuestion.rxMatches(#"\b(reply|replies|respond|response|follow up|follow-up|waiting on me)\b"#) && !previousQuestion.rxMatches(#"catch me up"#) {
+            return sortByPriority(entries.filter { $0.analysis.needsReply })
+        }
+        if previousQuestion.rxMatches(#"\b(deadline|deadlines|due|overdue|time-sensitive|time sensitive)\b"#) {
+            return sortByPriority(entries.filter { $0.analysis.deadline != nil || $0.analysis.priority == .high })
+        }
+        if previousQuestion.rxMatches(#"\b(ignore|can wait|low priority|newsletter|newsletters|fyi|skip|archive)\b"#) {
+            return entries.filter { !$0.analysis.needsYou }.sorted { $0.thread.lastActivity > $1.thread.lastActivity }
+        }
+        return sortByPriority(entries.filter { $0.analysis.needsYou })
+    }
+
+    private static func referencedEntry(
+        previousAnswer: String,
+        candidates: [AssistantEntry],
+        entries: [AssistantEntry],
+        me: Person
+    ) -> AssistantEntry? {
+        guard !previousAnswer.isEmpty else { return nil }
+        let answer = previousAnswer.lowercased()
+        let rest = entries.filter { entry in
+            !candidates.contains(where: { $0.thread.id == entry.thread.id })
+        }
+        var matches: [AssistantEntry] = []
+        for entry in candidates + rest {
+            let person = entry.thread.counterpart(me: me)
+            if answer.contains(person.name.lowercased()) || answer.contains(entry.thread.subject.lowercased()) {
+                if !matches.contains(where: { $0.thread.id == entry.thread.id }) {
+                    matches.append(entry)
+                }
+            }
+        }
+        return matches.count == 1 ? matches[0] : matches.first
+    }
+
     static func askLocally(_ question: String, threads: [EmailThread], me: Person) -> String {
         let query = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let entries = inboxEntries(threads, me: me)

@@ -43,6 +43,16 @@ struct MeaningResult: Sendable {
     let source: AnalysisSource
 }
 
+struct ConversationTurn: Sendable {
+    let role: String
+    let content: String
+
+    init(role: String, content: String) {
+        self.role = role
+        self.content = content
+    }
+}
+
 struct AIProviderError: LocalizedError, Sendable {
     let message: String
 
@@ -178,6 +188,7 @@ enum AIEngine {
     private static func complete(
         system: String,
         user: String,
+        history: [ConversationTurn] = [],
         compact: (system: String, user: String)? = nil,
         settings: AIProviderSettings,
         maxTokens: Int
@@ -186,13 +197,16 @@ enum AIEngine {
 
         if settings.isConfigured {
             do {
-                let text = try await callProvider(
-                    settings: settings,
-                    messages: [
-                        ChatMessagePayload(role: "system", content: system),
-                        ChatMessagePayload(role: "user", content: user)
-                    ]
-                )
+                var messages = [ChatMessagePayload(role: "system", content: system)]
+                for turn in history.suffix(14) {
+                    let role = turn.role == "assistant" ? "assistant" : "user"
+                    let content = turn.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !content.isEmpty {
+                        messages.append(ChatMessagePayload(role: role, content: String(content.prefix(2500))))
+                    }
+                }
+                messages.append(ChatMessagePayload(role: "user", content: user))
+                let text = try await callProvider(settings: settings, messages: messages)
                 return ModelResponse(text: text, source: .model, model: settings.model)
             } catch {
                 lastError = error
@@ -698,10 +712,12 @@ enum AIEngine {
 
     private static let askSystem = [
         "You are Lumen, a calm email assistant for people with ADHD and autism.",
-        "Answer the mailbox owner's question about their inbox using only the inbox context provided.",
-        "Use plain, literal language and lead with the most important point. Keep it short: at most 3 short bullets or 2 short paragraphs.",
+        "You are having an ongoing conversation with the mailbox owner. Use the earlier messages to understand follow-ups such as \"the first one\", \"tell me more\", or \"what should I say?\".",
+        "Answer using only the inbox context and earlier messages. Use plain, literal language and lead with the most important point. Keep it short: at most 3 short bullets or 2 short paragraphs.",
         "Refer to senders and subjects by name. Bold the key phrase at the start of each bullet when listing emails.",
         "If asked to catch up, name one thing to start with, then at most 2 more, then what can wait.",
+        "If asked about one email, stay on that email and do not repeat the whole list.",
+        "If asked what to say or for a reply, write a short, calm, ready-to-send reply in the mailbox owner's voice, with a greeting and sign-off.",
         "If asked to find something, list at most 2 closest matches with a one-line reason.",
         "Avoid pressure, guilt or urgency unless the email is truly urgent. Never invent emails, facts, dates or commitments. If the context does not contain the answer, say so plainly."
     ].joined(separator: "\n")
@@ -710,23 +726,27 @@ enum AIEngine {
         question: String,
         threads: [EmailThread],
         me: Person,
-        settings: AIProviderSettings
+        settings: AIProviderSettings,
+        history: [ConversationTurn] = []
     ) async -> AssistantReply {
-        let local = LocalAssistant.askLocally(question, threads: threads, me: me)
+        let local = LocalAssistant.askConversationally(question, threads: threads, me: me, history: history)
         guard settings.isConfigured || OnDeviceModel.isAvailable else {
             return AssistantReply(text: local, warning: nil, model: nil)
         }
 
+        let safeHistory = Array(history.suffix(10))
         let cloudSystem = askSystem + "\n\n" + buildInboxContext(threads: threads, me: me, compact: false)
         let deviceSystem = askSystem + "\n\n" + buildInboxContext(threads: threads, me: me, compact: true)
+        let deviceUser = conversationPrompt(question: question, history: safeHistory)
 
         do {
             let reply = try await complete(
                 system: cloudSystem,
                 user: question,
-                compact: (deviceSystem, question),
+                history: safeHistory,
+                compact: (deviceSystem, deviceUser),
                 settings: settings,
-                maxTokens: 380
+                maxTokens: 420
             )
             let normalized = reply.text.rxReplace(#"(?m)^\s*[*•]\s+"#, with: "- ")
             return AssistantReply(text: normalized, warning: nil, model: reply.model)
@@ -737,6 +757,15 @@ enum AIEngine {
                 model: nil
             )
         }
+    }
+
+    private static func conversationPrompt(question: String, history: [ConversationTurn]) -> String {
+        let recent = history.suffix(4).map { turn -> String in
+            let speaker = turn.role == "assistant" ? "Lumen" : "Mailbox owner"
+            return "\(speaker): \(String(turn.content.prefix(260)))"
+        }
+        guard !recent.isEmpty else { return "New question: \(question)" }
+        return "Earlier conversation:\n" + recent.joined(separator: "\n") + "\n\nNew question: \(question)"
     }
 
     // MARK: - Context builders

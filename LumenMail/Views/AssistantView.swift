@@ -279,11 +279,20 @@ struct AssistantView: View {
         if preset == nil { input = "" }
         inputFocused = false
 
+        let history: [ConversationTurn] = messages.suffix(12).map { message in
+            let role: String
+            switch message.role {
+            case .user: role = "user"
+            case .assistant: role = "assistant"
+            }
+            return ConversationTurn(role: role, content: message.text)
+        }
+
         messages.append(AssistantMessage(role: .user, text: text))
         isThinking = true
 
         Task { @MainActor in
-            let reply = await self.store.askAssistant(text)
+            let reply = await self.store.askAssistant(text, history: history)
             self.messages.append(
                 AssistantMessage(
                     role: .assistant,

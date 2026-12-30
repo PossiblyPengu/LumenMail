@@ -147,6 +147,38 @@ struct LumenMailTests {
         #expect(offsite.contains("A reply is expected by Monday."))
     }
 
+    @Test func localAssistantFollowsTheConversation() {
+        let threads = SeedData.threads()
+        let catchUp = LocalAssistant.askLocally("Catch me up", threads: threads, me: me)
+        let firstHistory = [
+            ConversationTurn(role: "user", content: "Catch me up"),
+            ConversationTurn(role: "assistant", content: catchUp)
+        ]
+
+        let more = LocalAssistant.askConversationally(
+            "Tell me more about the first one.",
+            threads: threads,
+            me: me,
+            history: firstHistory
+        )
+        #expect(more.contains("Priya Raman"))
+        #expect(more.contains("Next step"))
+        #expect(more.contains("A reply is expected by EOD."))
+
+        let replyHistory = firstHistory + [
+            ConversationTurn(role: "user", content: "Tell me more about the first one."),
+            ConversationTurn(role: "assistant", content: more)
+        ]
+        let reply = LocalAssistant.askConversationally(
+            "What should I say to her?",
+            threads: threads,
+            me: me,
+            history: replyHistory
+        )
+        #expect(reply.contains("A short reply to Priya Raman"))
+        #expect(reply.contains("Hi Priya"))
+    }
+
     @Test func cloudBackendConfigurationValidation() {
         #expect(AIProviderSettings(baseURL: "https://lumen-mail-ai.example.workers.dev/v1", model: "model").isConfigured)
         #expect(!AIProviderSettings(baseURL: "", model: "model").isConfigured)

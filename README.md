@@ -17,7 +17,7 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 - **What does this mean?** — one tap in an email explains the sender's likely intent and tone in two or three short sentences, points out any indirect ask or social cue, and says clearly whether a reply is expected.
 - **Threads and folders** — Inbox, Starred, Sent, Drafts, Archive, and Trash, with search, swipe actions, and a simple detail view.
 - **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.
-- **Ask Lumen** — three one-tap questions ("Catch me up", "What needs a reply?", "What can wait?") and plain-language inbox search.
+- **Ask Lumen** — three one-tap questions ("Catch me up", "What needs a reply?", "What can wait?"), plain-language inbox search, and conversational follow-ups like "Tell me more about the first one" or "What should I say?" using the earlier messages.
 - **Local persistence** — the sample mailbox and every change are saved as JSON in Application Support.
 - **No keys required** — real AI runs free: Apple Intelligence on the iPhone when available, and your own Cloudflare Worker (Workers AI) when connected. The built-in rules are the last fallback.
 

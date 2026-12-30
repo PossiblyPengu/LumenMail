@@ -378,7 +378,13 @@ final class MailStore: ObservableObject {
     }
 
     @MainActor
-    func askAssistant(_ question: String) async -> AssistantReply {
-        await AIEngine.askInbox(question: question, threads: threads, me: me, settings: AIEngine.currentSettings())
+    func askAssistant(_ question: String, history: [ConversationTurn] = []) async -> AssistantReply {
+        await AIEngine.askInbox(
+            question: question,
+            threads: threads,
+            me: me,
+            settings: AIEngine.currentSettings(),
+            history: history
+        )
     }
 }
