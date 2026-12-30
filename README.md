@@ -1,14 +1,22 @@
-# Lumen Mail — iOS basis
+# Lumen Mail
 
-A calm, AI-powered email client for iPhone and iPad. This repository is the iOS foundation; the web client comes after.
+A calm, simple email app for people with ADHD and autism. Every screen is built to lower load: plain words, one clear next step, and less shown by default. This repository is the iOS app; the web client comes after.
+
+## Design
+
+- **One thing at a time.** The inbox starts with a single email and one button. The rest waits below.
+- **Short and literal.** Summaries are one or two short sentences. Copy says exactly what is happening and what to do.
+- **Quiet by default.** Soft sage and warm paper colors, small avatars, no red badges, no counts on the tab bar, and no pressure language.
+- **Details on request.** "Can wait" is folded away, full emails open with one tap, and connection settings sit behind a disclosure.
+- **Works offline.** The same calm tools work with no network and no account.
 
 ## What is in this basis
 
-- **Inbox with AI triage** — a Lumen Brief card, Focus / All mail toggle, and separate **Needs you** and **Can wait** sections.
-- **Lumen Insight** — every incoming conversation gets an on-device summary, a short to-do checklist, a deadline, a priority, a category, and three ready-to-send suggested replies.
-- **Threads and folders** — Inbox, Starred, Sent, Drafts, Archive, and Trash, with search, swipe actions, and a detail view.
-- **Compose, reply, and drafts** — AI-drafted replies, AI drafting for new messages, tone controls (Shorter, Friendlier, Formal), save draft, and send. Replies and sent messages are stored in the conversation.
-- **Lumen assistant** — ask "Catch me up", "What needs a reply?", "Any deadlines?", "What can wait?", or search your inbox in plain language.
+- **Calm inbox** — one "Start here" email, up to three more that need a reply, and a folded "Can wait" section.
+- **In short** — each incoming email gets a short summary, one next step, a deadline when there is one, and three quick replies. The full email opens with one tap.
+- **Threads and folders** — Inbox, Starred, Sent, Drafts, Archive, and Trash, with search, swipe actions, and a simple detail view.
+- **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.
+- **Ask Lumen** — three one-tap questions ("Catch me up", "What needs a reply?", "What can wait?") and plain-language inbox search.
 - **Local persistence** — the sample mailbox and every change are saved as JSON in Application Support.
 - **No keys required** — the app works offline on the on-device engine. Cloud AI is optional, keyless, and runs on your own Cloudflare Worker.
 

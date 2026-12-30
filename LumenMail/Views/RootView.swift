@@ -12,17 +12,15 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
-    @EnvironmentObject private var store: MailStore
     @State private var selectedTab: AppTab = .inbox
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            InboxView(selectedTab: $selectedTab)
+            InboxView()
                 .tabItem { Label("Inbox", systemImage: "tray.fill") }
-                .badge(store.inboxUnreadCount)
 
             AssistantView()
-                .tabItem { Label("Lumen", systemImage: "sparkles") }
+                .tabItem { Label("Ask", systemImage: "sparkles") }
 
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }

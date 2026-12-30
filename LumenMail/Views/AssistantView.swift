@@ -2,6 +2,9 @@
 //  AssistantView.swift
 //  LumenMail
 //
+//  Ask about the inbox in plain words. Answers stay short and start with what
+//  matters.
+//
 
 import SwiftUI
 
@@ -15,7 +18,6 @@ private struct AssistantMessage: Identifiable {
     let role: Role
     let text: String
     var warning: String? = nil
-    var model: String? = nil
 }
 
 private struct QuickPrompt: Identifiable {
@@ -36,7 +38,6 @@ struct AssistantView: View {
     private let prompts: [QuickPrompt] = [
         QuickPrompt(title: "Catch me up", icon: "sparkles", prompt: "Catch me up"),
         QuickPrompt(title: "What needs a reply?", icon: "arrowshape.turn.up.left", prompt: "What needs a reply?"),
-        QuickPrompt(title: "Any deadlines?", icon: "clock", prompt: "Any deadlines?"),
         QuickPrompt(title: "What can wait?", icon: "pause.circle", prompt: "What can wait?")
     ]
 
@@ -70,7 +71,7 @@ struct AssistantView: View {
                     }
                 }
             }
-            .navigationTitle("Lumen")
+            .navigationTitle("Ask Lumen")
             .navigationBarTitleDisplayMode(.large)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composer
@@ -81,113 +82,63 @@ struct AssistantView: View {
     // MARK: - Welcome
 
     private var welcomeView: some View {
-        let split = store.inboxSplit()
+        VStack(alignment: .leading, spacing: 18) {
+            ZStack {
+                Circle()
+                    .fill(Theme.forest)
+                    .frame(width: 52, height: 52)
+                Image(systemName: "sparkles")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.gold)
+            }
 
-        return VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(Theme.forest)
-                        .frame(width: 56, height: 56)
-                    Image(systemName: "sparkles")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(Theme.gold)
-                }
-
-                Text("Your inbox, distilled.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("How can I help?")
                     .font(.system(.title, design: .serif).weight(.semibold))
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
-
-                Text("I'm Lumen, your mail assistant. I can catch you up, flag what needs a reply, surface deadlines, or find a message. On-device by default, with your Cloudflare backend when it's connected.")
+                Text("Ask about your inbox in plain words. I'll keep it short and tell you what to do next.")
                     .font(.subheadline)
                     .lineSpacing(3)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 8) {
-                TagPill(text: "On-device", icon: "iphone", tint: Theme.accent)
-                TagPill(
-                    text: AIEngine.hasCloudAccess ? "Lumen Cloud connected" : "Lumen Cloud optional",
-                    icon: "cloud",
-                    tint: AIEngine.hasCloudAccess ? Theme.accent : .secondary
-                )
-            }
-
-            HStack(spacing: 10) {
-                statTile(value: "\(split.needsYou.count)", label: "need you", icon: "sparkles", tint: Theme.clay)
-                statTile(value: "\(store.inboxUnreadCount)", label: "unread", icon: "envelope.badge", tint: Theme.accent)
-                statTile(value: "\(split.canWait.count)", label: "can wait", icon: "pause.circle", tint: .secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("TRY ASKING")
-                    .font(.caption.weight(.bold))
-                    .tracking(0.8)
-                    .foregroundStyle(.secondary)
-
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 10),
-                        GridItem(.flexible(), spacing: 10)
-                    ],
-                    spacing: 10
-                ) {
-                    ForEach(prompts) { prompt in
-                        Button {
-                            send(prompt.prompt)
-                        } label: {
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: prompt.icon)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Theme.accent)
-                                    .frame(width: 18)
-                                    .padding(.top, 1)
-                                Text(prompt.title)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .multilineTextAlignment(.leading)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-                            .padding(12)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(Theme.cardStroke, lineWidth: 1)
-                            )
+            VStack(spacing: 10) {
+                ForEach(prompts) { prompt in
+                    Button {
+                        send(prompt.prompt)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: prompt.icon)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 22)
+                            Text(prompt.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 13)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Theme.cardStroke, lineWidth: 1)
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 
-    private func statTile(value: String, label: String, icon: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(tint)
-            Text(value)
-                .font(.system(.title2, design: .serif).weight(.semibold))
-                .foregroundStyle(.primary)
-            Text(label)
-                .font(.caption2.weight(.medium))
+            Text("Works offline. No account needed.")
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.cardStroke, lineWidth: 1)
-        )
     }
 
     // MARK: - Conversation
@@ -235,12 +186,6 @@ struct AssistantView: View {
                 if let warning = message.warning {
                     WarningBanner(text: warning)
                 }
-
-                if let model = message.model {
-                    TagPill(text: "Cloud AI · \(shortModel(model))", icon: "cloud", tint: Theme.accent)
-                } else {
-                    TagPill(text: "On-device", icon: "iphone", tint: .secondary)
-                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -259,7 +204,7 @@ struct AssistantView: View {
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
-                Text("Reading your inbox…")
+                Text("Thinking…")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -277,7 +222,7 @@ struct AssistantView: View {
         ZStack {
             Circle()
                 .fill(Theme.forest)
-                .frame(width: 28, height: 28)
+                .frame(width: 26, height: 26)
             Image(systemName: "sparkles")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(Theme.gold)
@@ -292,7 +237,7 @@ struct AssistantView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("Ask about your inbox", text: $input, axis: .vertical)
+            TextField("Ask about your email", text: $input, axis: .vertical)
                 .font(.subheadline)
                 .lineLimit(1...4)
                 .focused($inputFocused)
@@ -342,8 +287,7 @@ struct AssistantView: View {
                 AssistantMessage(
                     role: .assistant,
                     text: reply.text,
-                    warning: reply.warning,
-                    model: reply.model
+                    warning: reply.warning
                 )
             )
             self.isThinking = false
@@ -354,10 +298,5 @@ struct AssistantView: View {
         withAnimation(.easeOut(duration: 0.25)) {
             proxy.scrollTo("assistant-bottom", anchor: .bottom)
         }
-    }
-
-    private func shortModel(_ model: String) -> String {
-        let last = model.split(separator: "/").last.map(String.init) ?? model
-        return MailText.trimTo(last, max: 30)
     }
 }

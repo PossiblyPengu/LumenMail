@@ -2,6 +2,9 @@
 //  ThreadDetailView.swift
 //  LumenMail
 //
+//  One email at a time: a short version and one next step first, the full
+//  message behind a single tap, and one clear action at the bottom.
+//
 
 import SwiftUI
 
@@ -13,6 +16,7 @@ struct ThreadDetailView: View {
 
     @State private var composeConfig: ComposeConfig?
     @State private var showDeleteConfirm = false
+    @State private var messagesExpanded = false
 
     private var thread: EmailThread? {
         store.thread(by: threadID)
@@ -37,8 +41,8 @@ struct ThreadDetailView: View {
                 ScrollView {
                     EmptyFolderView(
                         icon: "envelope.open",
-                        title: "Conversation gone",
-                        message: "This conversation is no longer in your mailbox."
+                        title: "Email not found",
+                        message: "It may have been deleted."
                     )
                     .padding(.top, 40)
                 }
@@ -58,7 +62,7 @@ struct ThreadDetailView: View {
             }
             await store.enrichThreadIfNeeded(threadID)
         }
-        .confirmationDialog("Delete this conversation forever?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+        .confirmationDialog("Delete this email forever?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("Delete forever", role: .destructive) {
                 store.deleteForever(threadID)
                 dismiss()
@@ -78,11 +82,7 @@ struct ThreadDetailView: View {
                     insightCard(thread)
                 }
 
-                VStack(spacing: 12) {
-                    ForEach(thread.messages) { message in
-                        messageCard(message)
-                    }
-                }
+                messageSection(thread)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -95,46 +95,67 @@ struct ThreadDetailView: View {
     }
 
     private func header(_ thread: EmailThread) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if hasHeaderTags(thread) {
-                HStack(spacing: 6) {
-                    headerTags(thread)
-                }
+        let person = headerPerson(thread)
+        let latest = thread.latestMessage
+
+        return VStack(alignment: .leading, spacing: 10) {
+            if thread.folder != .inbox {
+                Text(thread.folder.title.uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
             }
+
             Text(thread.subject)
                 .font(.system(.title2, design: .serif).weight(.semibold))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+
+            HStack(spacing: 10) {
+                AvatarView(person: person, size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(person.id == store.me.id ? "You" : person.name)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(headerDetail(thread))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(latest.date.fullMailTimestamp)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                if thread.starred {
+                    Image(systemName: "star.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.goldInk)
+                        .accessibilityLabel("Starred")
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
     }
 
-    private func hasHeaderTags(_ thread: EmailThread) -> Bool {
-        thread.starred || thread.unread || thread.folder != .inbox
+    private func headerPerson(_ thread: EmailThread) -> Person {
+        let latest = thread.latestMessage
+        if thread.folder == .drafts || thread.folder == .sent || latest.from.id == store.me.id {
+            return store.me
+        }
+        return latest.from
     }
 
-    @ViewBuilder
-    private func headerTags(_ thread: EmailThread) -> some View {
-        switch thread.folder {
-        case .archive:
-            TagPill(text: "Archived", icon: "archivebox", tint: .secondary)
-        case .trash:
-            TagPill(text: "Trash", icon: "trash", tint: .secondary)
-        case .drafts:
-            TagPill(text: "Draft", icon: "pencil", tint: Theme.goldInk)
-        case .sent:
-            TagPill(text: "Sent", icon: "paperplane", tint: Theme.accent)
-        case .inbox, .starred:
-            EmptyView()
+    private func headerDetail(_ thread: EmailThread) -> String {
+        let latest = thread.latestMessage
+        let mine = headerPerson(thread).id == store.me.id
+        if mine {
+            let names = latest.to.map(\.name).filter { !$0.isEmpty }
+            return names.isEmpty ? "No recipients" : "to " + names.joined(separator: ", ")
         }
-        if thread.starred {
-            TagPill(text: "Starred", icon: "star.fill", tint: Theme.goldInk)
-        }
-        if thread.unread {
-            TagPill(text: "Unread", icon: "circle.fill", tint: Theme.accent)
-        }
+        let others = latest.to.filter { $0.id != store.me.id }.map(\.name).filter { !$0.isEmpty }
+        return others.isEmpty ? "to you" : "to you, " + others.joined(separator: ", ")
     }
 
     private func showsInsight(_ thread: EmailThread) -> Bool {
@@ -142,77 +163,59 @@ struct ThreadDetailView: View {
         return isInboxOrArchive && thread.latestMessage.from.id != store.me.id
     }
 
-    // MARK: - AI insight
+    // MARK: - Short version
 
     private func insightCard(_ thread: EmailThread) -> some View {
         let analysis = store.analysis(for: thread)
         let isEnriching = store.isEnriching(thread.id)
-        let status = analysisStatus(analysis, isEnriching: isEnriching)
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 9) {
-                ZStack {
-                    Circle()
-                        .fill(Theme.forest)
-                        .frame(width: 30, height: 30)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Theme.gold)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Lumen Insight")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
-                    Text(status)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                Text("In short")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Spacer()
                 if isEnriching {
                     ProgressView()
-                        .controlSize(.small)
+                        .controlSize(.mini)
+                } else {
+                    Text(analysis.source == .model ? "Lumen Cloud" : "On this iPhone")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
-                priorityPill(analysis)
             }
 
-            Text(analysis.summary)
+            Text(MailText.trimTo(analysis.summary, max: 170))
                 .font(.subheadline)
                 .lineSpacing(3)
-                .foregroundStyle(.primary.opacity(0.92))
+                .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
-            if !analysis.actionItems.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("WHAT TO DO")
-                        .font(.caption.weight(.bold))
-                        .tracking(0.7)
+            if analysis.needsYou {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Next step")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    ForEach(Array(analysis.actionItems.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "circle")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Theme.accent)
-                                .padding(.top, 3)
-                            Text(item)
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    Text(analysis.actionItems.first ?? "Reply when you're ready.")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.top, 2)
+            } else {
+                Text(analysis.category == .newsletter ? "Just reading. No reply needed." : "No reply needed.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 6) {
-                if let deadline = analysis.deadline {
-                    TagPill(text: deadline, icon: "clock", tint: Theme.clay)
-                }
-                TagPill(
-                    text: analysis.category.label,
-                    icon: categoryIcon(analysis.category),
-                    tint: categoryTint(analysis.category)
-                )
+            if let deadline = analysis.deadline {
+                Label(deadlineHeadline(deadline), systemImage: "clock")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.goldInk)
             }
 
             if let warning = analysis.warning {
@@ -221,9 +224,8 @@ struct ThreadDetailView: View {
 
             if !analysis.smartReplies.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("SUGGESTED REPLIES")
-                        .font(.caption.weight(.bold))
-                        .tracking(0.7)
+                    Text("Quick replies")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -231,18 +233,14 @@ struct ThreadDetailView: View {
                                 Button {
                                     composeConfig = ComposeConfig.reply(thread: thread, me: store.me, body: reply.text)
                                 } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "arrowshape.turn.up.left")
-                                            .font(.caption2.weight(.bold))
-                                        Text(reply.label)
-                                            .font(.caption.weight(.semibold))
-                                            .lineLimit(1)
-                                    }
-                                    .foregroundStyle(Theme.accent)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 9)
-                                    .background(Theme.card, in: Capsule())
-                                    .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
+                                    Text(reply.label)
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 9)
+                                        .background(Theme.card, in: Capsule())
+                                        .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Reply: \(reply.label)")
@@ -255,62 +253,72 @@ struct ThreadDetailView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Theme.aiStroke, lineWidth: 1)
         )
     }
 
-    private func analysisStatus(_ analysis: ThreadAnalysis, isEnriching: Bool) -> String {
-        if isEnriching { return "Reading this thread with cloud AI…" }
-        if analysis.source == .model, let model = analysis.model, !model.isEmpty {
-            let shortName = model.split(separator: "/").last.map(String.init) ?? model
-            return "Cloud AI · \(MailText.trimTo(shortName, max: 30))"
-        }
-        if analysis.warning != nil { return "On-device fallback" }
-        return "On-device analysis"
-    }
-
-    private func priorityPill(_ analysis: ThreadAnalysis) -> TagPill {
-        switch analysis.priority {
-        case .high:
-            return TagPill(text: "High priority", icon: "flame.fill", tint: Theme.clay)
-        case .medium:
-            return TagPill(text: "Medium priority", icon: "circle.lefthalf.filled", tint: Theme.goldInk)
-        case .low:
-            return TagPill(text: analysis.needsYou ? "Low priority" : "Can wait", icon: "clock", tint: .secondary)
-        }
-    }
-
-    private func categoryIcon(_ category: MailCategory) -> String {
-        switch category {
-        case .action: return "bolt.fill"
-        case .meeting: return "calendar"
-        case .fyi: return "info.circle"
-        case .newsletter: return "newspaper"
-        }
-    }
-
-    private func categoryTint(_ category: MailCategory) -> Color {
-        switch category {
-        case .action: return Theme.accent
-        case .meeting: return Theme.goldInk
-        case .fyi, .newsletter: return .secondary
-        }
+    private func deadlineHeadline(_ deadline: String) -> String {
+        guard let first = deadline.first else { return deadline }
+        return first.uppercased() + deadline.dropFirst()
     }
 
     // MARK: - Messages
+
+    @ViewBuilder
+    private func messageSection(_ thread: EmailThread) -> some View {
+        let latest = thread.latestMessage
+        let canCollapse = latest.from.id != store.me.id && thread.messages.count == 1 && latest.body.count > 180
+
+        if canCollapse {
+            VStack(spacing: 12) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { messagesExpanded.toggle() }
+                } label: {
+                    HStack {
+                        Text(messagesExpanded ? "Hide full email" : "Read full email")
+                            .font(.footnote.weight(.semibold))
+                        Spacer()
+                        Image(systemName: messagesExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Theme.cardStroke, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                if messagesExpanded {
+                    ForEach(thread.messages) { message in
+                        messageCard(message)
+                    }
+                }
+            }
+        } else {
+            VStack(spacing: 12) {
+                ForEach(thread.messages) { message in
+                    messageCard(message)
+                }
+            }
+        }
+    }
 
     private func messageCard(_ message: MailMessage) -> some View {
         let fromMe = message.from.id == store.me.id
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                AvatarView(person: message.from, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
+                AvatarView(person: message.from, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(fromMe ? "You" : message.from.name)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(recipientLine(message))
                         .font(.caption)
@@ -340,9 +348,9 @@ struct ThreadDetailView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fromMe ? Theme.aiSurface : Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(fromMe ? Theme.aiSurface : Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(fromMe ? Theme.aiStroke : Theme.cardStroke, lineWidth: 1)
         )
     }
@@ -353,23 +361,20 @@ struct ThreadDetailView: View {
             return names.isEmpty ? "No recipients" : "to " + names.joined(separator: ", ")
         }
         let others = message.to.filter { $0.id != store.me.id }.map(\.name).filter { !$0.isEmpty }
-        if others.isEmpty { return "to \(store.me.name)" }
-        return "to \(store.me.name), " + others.joined(separator: ", ")
+        if others.isEmpty { return "to you" }
+        return "to you, " + others.joined(separator: ", ")
     }
 
     private func attachmentRow(_ attachment: MailAttachment) -> some View {
         HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Theme.clay.opacity(0.12))
-                    .frame(width: 34, height: 34)
-                Image(systemName: "doc.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.clay)
-            }
+            Image(systemName: "doc")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 26, height: 26)
+                .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(attachment.name)
-                    .font(.footnote.weight(.semibold))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(attachment.size)
@@ -377,10 +382,6 @@ struct ThreadDetailView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
-            Image(systemName: "paperclip")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
         }
         .padding(10)
         .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

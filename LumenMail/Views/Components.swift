@@ -20,28 +20,6 @@ struct AvatarView: View {
     }
 }
 
-struct TagPill: View {
-    let text: String
-    var icon: String? = nil
-    var tint: Color = Theme.accent
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 9, weight: .bold))
-            }
-            Text(text)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3.5)
-        .background(tint.opacity(0.12), in: Capsule())
-    }
-}
-
 struct MarkdownText: View {
     let text: String
 

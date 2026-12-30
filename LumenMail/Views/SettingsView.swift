@@ -2,6 +2,9 @@
 //  SettingsView.swift
 //  LumenMail
 //
+//  Few choices, short sentences, and connection details kept out of the way
+//  until they are needed.
+//
 
 import SwiftUI
 
@@ -11,6 +14,7 @@ struct SettingsView: View {
 
     @State private var cloudURL = ""
     @State private var model = ""
+    @State private var showDetails = false
     @State private var showResetConfirm = false
 
     var body: some View {
@@ -18,12 +22,11 @@ struct SettingsView: View {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        heroCard
+                    VStack(spacing: 14) {
+                        hero
                         accountCard
                         cloudCard
-                        privacyCard
-                        dataCard
+                        mailboxCard
                         footer
                     }
                     .padding(.horizontal, 16)
@@ -48,81 +51,55 @@ struct SettingsView: View {
                     store.clearRemoteAnalyses()
                 }
             }
-            .confirmationDialog(
-                "Reset the demo mailbox?",
-                isPresented: $showResetConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Reset mailbox", role: .destructive) {
+            .confirmationDialog("Reset the sample mailbox?", isPresented: $showResetConfirm, titleVisibility: .visible) {
+                Button("Reset", role: .destructive) {
                     store.resetDemoMailbox()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This replaces your current conversations, sent items, drafts, and folders with the original sample mailbox.")
+                Text("This restores the original sample mail.")
             }
         }
     }
 
-    // MARK: - Hero
+    // MARK: - Cards
 
-    private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Theme.forest)
-                        .frame(width: 56, height: 56)
-                    Image(systemName: "envelope.open.fill")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(Theme.gold)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Lumen Mail")
-                        .font(.system(.title3, design: .serif).weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("Calm, AI-powered email.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
+    private var hero: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.forest)
+                    .frame(width: 48, height: 48)
+                Image(systemName: "envelope.open.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.gold)
             }
-            HStack(spacing: 8) {
-                TagPill(text: "On-device", icon: "iphone", tint: Theme.accent)
-                TagPill(
-                    text: AIEngine.hasCloudAccess ? "Lumen Cloud ready" : "Lumen Cloud optional",
-                    icon: "cloud",
-                    tint: AIEngine.hasCloudAccess ? Theme.accent : .secondary
-                )
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Lumen Mail")
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text("A calmer inbox.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(Theme.aiStroke, lineWidth: 1)
         )
     }
 
-    // MARK: - Account
-
     private var accountCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                cardIcon("person.crop.circle", tint: Theme.accent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Account")
-                        .font(.headline)
-                    Text("Sample mailbox on this device")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 4)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Account")
+                .font(.headline)
 
             HStack(spacing: 12) {
-                AvatarView(person: store.me, size: 46)
+                AvatarView(person: store.me, size: 42)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.me.name)
                         .font(.subheadline.weight(.semibold))
@@ -132,103 +109,158 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                TagPill(text: "Demo", icon: "shippingbox", tint: Theme.goldInk)
             }
 
-            Text("Lumen Mail starts with a local sample mailbox so you can try AI triage, replies, and the assistant right away. Connecting a real inbox is the next milestone.")
+            Text("Sample mailbox on this iPhone.")
                 .font(.footnote)
-                .lineSpacing(2)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .settingsCard()
     }
 
-    // MARK: - Lumen Cloud
-
     private var cloudCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                cardIcon("cloud", tint: Theme.accent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Lumen Cloud")
-                        .font(.headline)
-                    Text("Your own Cloudflare Worker · free Workers AI")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 4)
-                TagPill(text: cloudStatusLabel, icon: cloudStatusIcon, tint: cloudStatusTint)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "cloud")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Lumen Cloud")
+                    .font(.headline)
+                Spacer()
+                Text(cloudStatusLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(cloudStatusTint)
             }
 
-            Text("No API keys live in the app. Deploy the Worker in backend/cloudflare (its README has the steps), then paste its URL here. Lumen sends only the thread or question you act on, and falls back on-device whenever the backend is unavailable.")
+            Toggle("Use Lumen Cloud", isOn: $useCloud)
+                .font(.subheadline.weight(.semibold))
+                .tint(Theme.accent)
+
+            Text(cloudNote)
                 .font(.footnote)
-                .lineSpacing(2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Toggle(isOn: $useCloud) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Use Lumen Cloud")
-                        .font(.subheadline.weight(.semibold))
-                    Text("Cloud enrichment, drafting, and assistant answers")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .tint(Theme.accent)
-
             Divider()
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("BACKEND URL")
-                    .font(.caption2.weight(.bold))
-                    .tracking(0.7)
-                    .foregroundStyle(.secondary)
-                TextField("https://lumen-mail-ai.you.workers.dev/v1", text: $cloudURL)
-                    .font(.footnote.monospaced())
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 11)
-                    .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(urlFieldHasIssue ? Theme.clay.opacity(0.6) : Theme.cardStroke, lineWidth: 1)
-                    )
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showDetails.toggle() }
+            } label: {
                 HStack {
-                    Text("WORKERS AI MODEL")
-                        .font(.caption2.weight(.bold))
-                        .tracking(0.7)
-                        .foregroundStyle(.secondary)
+                    Text("Connection details")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
                     Spacer()
-                    Button("Use default") {
-                        model = AIEngine.defaultModel
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    Image(systemName: showDetails ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
                 }
-                TextField(AIEngine.defaultModel, text: $model)
-                    .font(.footnote.monospaced())
-                    .keyboardType(.asciiCapable)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 11)
-                    .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Theme.cardStroke, lineWidth: 1)
-                    )
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
-            cloudStatusMessage
+            if showDetails {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        fieldLabel("BACKEND URL")
+                        TextField("https://lumen-mail-ai.you.workers.dev/v1", text: $cloudURL)
+                            .font(.footnote.monospaced())
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 11)
+                            .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(urlHasIssue ? Theme.clay.opacity(0.6) : Theme.cardStroke, lineWidth: 1)
+                            )
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            fieldLabel("MODEL")
+                            Spacer()
+                            Button("Use default") {
+                                model = AIEngine.defaultModel
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                        }
+                        TextField(AIEngine.defaultModel, text: $model)
+                            .font(.footnote.monospaced())
+                            .keyboardType(.asciiCapable)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 11)
+                            .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Theme.cardStroke, lineWidth: 1)
+                            )
+                    }
+
+                    Text("Deploy the Worker in backend/cloudflare, then paste its URL here.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .settingsCard()
+    }
+
+    private var mailboxCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "tray.full")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Mailbox")
+                    .font(.headline)
+                Spacer()
+            }
+
+            Text("Sample mail is saved on this iPhone.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            Button(role: .destructive) {
+                showResetConfirm = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.footnote.weight(.semibold))
+                    Text("Reset sample mailbox")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Theme.clay)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(Theme.clay.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+        .settingsCard()
+    }
+
+    private var footer: some View {
+        Text("Lumen Mail · Works offline")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .padding(.top, 6)
+    }
+
+    // MARK: - Helpers
+
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .tracking(0.6)
+            .foregroundStyle(.secondary)
     }
 
     private var normalizedURL: String {
@@ -243,20 +275,14 @@ struct SettingsView: View {
         return true
     }
 
-    private var urlFieldHasIssue: Bool {
+    private var urlHasIssue: Bool {
         !normalizedURL.isEmpty && !isURLValid
     }
 
     private var cloudStatusLabel: String {
         if !useCloud { return "Off" }
-        if normalizedURL.isEmpty { return "On-device only" }
+        if normalizedURL.isEmpty { return "On-device" }
         return isURLValid ? "Connected" : "Check URL"
-    }
-
-    private var cloudStatusIcon: String {
-        if !useCloud { return "pause.circle" }
-        if normalizedURL.isEmpty { return "iphone" }
-        return isURLValid ? "checkmark.circle.fill" : "exclamationmark.triangle"
     }
 
     private var cloudStatusTint: Color {
@@ -264,146 +290,17 @@ struct SettingsView: View {
         return isURLValid ? Theme.accent : Theme.clay
     }
 
-    @ViewBuilder
-    private var cloudStatusMessage: some View {
-        if notUsingCloud {
-            statusLine(icon: "pause.circle", tint: .secondary, text: "Cloud AI is off. Summaries, drafts, and the assistant use the on-device engine.")
-        } else if normalizedURL.isEmpty {
-            statusLine(icon: "iphone", tint: Theme.accent, text: "Running on-device. Add your Worker URL to unlock cloud AI.")
-        } else if !isURLValid {
-            statusLine(icon: "exclamationmark.triangle.fill", tint: Theme.clay, text: "Enter a full URL starting with https://, for example https://lumen-mail-ai.you.workers.dev/v1.")
-        } else {
-            statusLine(icon: "checkmark.circle.fill", tint: Theme.accent, text: "Ready. Lumen will use your Cloudflare backend when online and fall back on-device if a request fails.")
+    private var cloudNote: String {
+        if !useCloud {
+            return "Cloud AI is off. Everything stays on this iPhone."
         }
-    }
-
-    private var notUsingCloud: Bool {
-        !useCloud
-    }
-
-    private func statusLine(icon: String, tint: Color, text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(tint)
-                .padding(.top, 1)
-            Text(text)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        if normalizedURL.isEmpty {
+            return "On-device only. Add your Cloudflare Worker URL under Connection details to use cloud AI."
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Theme.canvas.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    // MARK: - Privacy
-
-    private var privacyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                cardIcon("lock.shield", tint: Theme.accent)
-                Text("Private by design")
-                    .font(.headline)
-                Spacer(minLength: 4)
-            }
-
-            privacyRow(icon: "iphone", title: "On-device first", detail: "Triage, summaries, suggested replies, and inbox answers work with no network and no account.")
-            privacyRow(icon: "cloud", title: "Your backend, your rules", detail: "Cloud requests go only to the Worker URL you configure, never to a hard-coded AI provider.")
-            privacyRow(icon: "arrow.uturn.backward", title: "Always a fallback", detail: "If the backend is slow, offline, or out of free allocation, Lumen answers on-device and tells you.")
+        if !isURLValid {
+            return "Check the backend URL. It should start with https://."
         }
-        .settingsCard()
-    }
-
-    private func privacyRow(icon: String, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 20)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    // MARK: - Data
-
-    private var dataCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                cardIcon("tray.full", tint: Theme.goldInk)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Mailbox data")
-                        .font(.headline)
-                    Text("\(store.threads.count) conversations saved locally")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 4)
-            }
-
-            Text("Your mailbox is stored as a local file on this device. Resetting restores the original demo conversations and clears drafts and changes you made.")
-                .font(.footnote)
-                .lineSpacing(2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button(role: .destructive) {
-                showResetConfirm = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.footnote.weight(.semibold))
-                    Text("Reset demo mailbox")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Theme.clay)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 11)
-                .background(Theme.clay.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-        }
-        .settingsCard()
-    }
-
-    private var footer: some View {
-        VStack(spacing: 4) {
-            Text("Lumen Mail · iOS basis 1.0")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text("On-device intelligence, with an optional free Cloudflare backend.")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 8)
-        .padding(.horizontal, 16)
-    }
-
-    // MARK: - Helpers
-
-    private func cardIcon(_ name: String, tint: Color) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(tint.opacity(0.12))
-                .frame(width: 34, height: 34)
-            Image(systemName: name)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(tint)
-        }
+        return "Connected. If the backend is unavailable, Lumen falls back on-device."
     }
 
     private func reload() {

@@ -2,8 +2,8 @@
 //  LocalAssistant.swift
 //  LumenMail
 //
-//  The offline half of the Lumen inbox assistant. It answers questions about
-//  mail with the same priorities and summaries shown across the app.
+//  The offline half of the Lumen inbox assistant. Answers stay short: start
+//  with one thing, then a little more if it helps.
 //
 
 import Foundation
@@ -39,10 +39,10 @@ enum LocalAssistant {
         if let deadline = analysis.deadline {
             let bareDeadline = deadline.rxReplace(#"^by\s+"#, with: "")
             if !detail.lowercased().contains(bareDeadline.lowercased()) {
-                detail = detail.rxReplace(#"[.\s]+$"#, with: "") + " (deadline: \(deadline))."
+                detail = detail.rxReplace(#"[.\s]+$"#, with: "") + " (by \(bareDeadline))."
             }
         }
-        return detail
+        return MailText.trimTo(detail, max: 120)
     }
 
     static func entryLine(_ entry: AssistantEntry, me: Person) -> String {
@@ -52,21 +52,17 @@ enum LocalAssistant {
 
     static func overviewText(_ entries: [AssistantEntry], me: Person) -> String {
         let unread = entries.filter { $0.thread.unread }.count
-        let needs = sortByPriority(entries.filter { $0.analysis.needsYou })
-        var lines = ["**Inbox at a glance**", "", "- \(unread) unread of \(entries.count) conversations", "- \(needs.count) waiting on you"]
-        if !needs.isEmpty {
-            lines.append("")
-            lines.append("**Start here:**")
-            for entry in needs.prefix(3) {
-                lines.append(entryLine(entry, me: me))
-            }
-        } else {
-            lines.append("")
-            lines.append("Nothing urgent is waiting on you right now.")
-        }
-        lines.append("")
-        lines.append("Ask me things like \"What needs a reply?\", \"Any deadlines this week?\", or \"What can wait?\"")
-        return lines.joined(separator: "\n")
+        let needs = entries.filter { $0.analysis.needsYou }.count
+        let canWait = max(0, entries.count - needs)
+        return [
+            "**Inbox at a glance**",
+            "",
+            "- \(unread) unread",
+            "- \(needs) \(needs == 1 ? "needs" : "need") a reply",
+            "- \(canWait) can wait",
+            "",
+            "Ask \"What needs a reply?\" for a short list."
+        ].joined(separator: "\n")
     }
 
     static func catchUpText(_ entries: [AssistantEntry], me: Person) -> String {
@@ -77,20 +73,27 @@ enum LocalAssistant {
         var lines: [String] = []
 
         if needs.isEmpty {
-            lines.append("**You are all caught up.** Nothing in your inbox is waiting on a reply right now.")
+            lines.append("**You're all caught up.** Nothing needs a reply.")
         } else {
-            let noun = needs.count == 1 ? "conversation" : "conversations"
-            let verb = needs.count == 1 ? "needs" : "need"
-            lines.append("**\(needs.count) \(noun) \(verb) you today.**")
-            lines.append("")
-            for entry in needs.prefix(4) {
-                lines.append(entryLine(entry, me: me))
+            lines.append("**Start with one:**")
+            lines.append(entryLine(needs[0], me: me))
+            let rest = Array(needs.dropFirst())
+            if !rest.isEmpty {
+                lines.append("")
+                lines.append("**Then:**")
+                for entry in rest.prefix(2) {
+                    lines.append(entryLine(entry, me: me))
+                }
+                if rest.count > 2 {
+                    lines.append("")
+                    lines.append("+ \(rest.count - 2) more need a reply.")
+                }
             }
         }
 
         if !low.isEmpty {
+            let names = low.prefix(3).map { "\($0.thread.counterpart(me: me).name) — \($0.thread.subject)" }.joined(separator: " · ")
             lines.append("")
-            let names = low.prefix(4).map { "\($0.thread.counterpart(me: me).name) — \($0.thread.subject)" }.joined(separator: " · ")
             lines.append("**Can wait:** \(names).")
         }
         return lines.joined(separator: "\n")
@@ -99,25 +102,35 @@ enum LocalAssistant {
     static func replyText(_ entries: [AssistantEntry], me: Person) -> String {
         let waiting = sortByPriority(entries.filter { $0.analysis.needsReply })
         if waiting.isEmpty {
-            return "**Nothing is waiting on a reply.** You have cleared everything that needs an answer."
+            return "**Nothing needs a reply.** You're all clear."
         }
-        var lines = ["**\(waiting.count) email\(waiting.count == 1 ? " is" : "s are") waiting on a reply from you.**", ""]
-        for entry in waiting.prefix(5) {
+        let phrase = waiting.count == 1 ? "1 email needs a reply." : "\(waiting.count) emails need a reply."
+        var lines = ["**\(phrase)**", ""]
+        for entry in waiting.prefix(3) {
             lines.append(entryLine(entry, me: me))
         }
+        if waiting.count > 3 {
+            lines.append("")
+            lines.append("+ \(waiting.count - 3) more.")
+        }
         lines.append("")
-        lines.append("Open any thread to send one of its suggested replies in a couple of taps.")
+        lines.append("Open one to send a quick reply.")
         return lines.joined(separator: "\n")
     }
 
     static func deadlineText(_ entries: [AssistantEntry], me: Person) -> String {
         let withDeadlines = sortByPriority(entries.filter { $0.analysis.deadline != nil || $0.analysis.priority == .high })
         if withDeadlines.isEmpty {
-            return "**No hard deadlines jumped out.** Nothing in your inbox is marked urgent right now."
+            return "**No deadlines.** Nothing urgent stands out."
         }
-        var lines = ["**\(withDeadlines.count) time-sensitive email\(withDeadlines.count == 1 ? "" : "s") need attention.**", ""]
-        for entry in withDeadlines.prefix(5) {
+        let phrase = withDeadlines.count == 1 ? "1 time-sensitive email." : "\(withDeadlines.count) time-sensitive emails."
+        var lines = ["**\(phrase)**", ""]
+        for entry in withDeadlines.prefix(3) {
             lines.append(entryLine(entry, me: me))
+        }
+        if withDeadlines.count > 3 {
+            lines.append("")
+            lines.append("+ \(withDeadlines.count - 3) more.")
         }
         return lines.joined(separator: "\n")
     }
@@ -127,14 +140,16 @@ enum LocalAssistant {
             .filter { !$0.analysis.needsYou }
             .sorted { $0.thread.lastActivity > $1.thread.lastActivity }
         if low.isEmpty {
-            return "**Nothing is sitting in the background.** Every inbox conversation currently needs you."
+            return "**Nothing can wait.** Everything here needs a reply."
         }
-        var lines = ["**\(low.count) email\(low.count == 1 ? "" : "s") can wait.**", ""]
-        for entry in low.prefix(6) {
-            lines.append("- **\(entry.thread.counterpart(me: me).name) — \(entry.thread.subject).** \(entry.analysis.summary)")
+        var lines = ["**\(low.count) can wait.** You can read these later.", ""]
+        for entry in low.prefix(4) {
+            lines.append("- **\(entry.thread.counterpart(me: me).name) — \(entry.thread.subject).**")
         }
-        lines.append("")
-        lines.append("These are mostly updates and newsletters, so it is safe to read them later or archive them.")
+        if low.count > 4 {
+            lines.append("")
+            lines.append("+ \(low.count - 4) more.")
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -163,11 +178,10 @@ enum LocalAssistant {
         if matches.isEmpty { return nil }
 
         matches.sort { $0.score > $1.score }
-        let cleaned = question.rxReplace(#"\s+"#, with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        var lines = ["**Here is what I found for \"\(cleaned)\":**", ""]
-        for match in matches.prefix(3) {
+        var lines = ["**Closest matches:**", ""]
+        for match in matches.prefix(2) {
             let entry = match.entry
-            lines.append("- **\(entry.thread.counterpart(me: me).name) — \(entry.thread.subject).** \(entry.analysis.summary)")
+            lines.append("- **\(entry.thread.counterpart(me: me).name) — \(entry.thread.subject).** \(MailText.trimTo(entry.analysis.summary, max: 90))")
         }
         return lines.joined(separator: "\n")
     }
@@ -176,7 +190,7 @@ enum LocalAssistant {
         let query = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let entries = inboxEntries(threads, me: me)
         if entries.isEmpty {
-            return "Your inbox is empty right now. When new mail arrives, I can summarize it and flag what matters."
+            return "Your inbox is empty. New mail will show up here."
         }
 
         if query.rxMatches(#"\b(reply|replies|respond|response|follow up|follow-up|waiting on me)\b"#) && !query.rxMatches(#"catch me up"#) {

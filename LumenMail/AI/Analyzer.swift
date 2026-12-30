@@ -209,7 +209,7 @@ enum Analyzer {
             return subject.isEmpty ? "No content to summarize." : subject
         }
         let joined = sentences.joined(separator: " ")
-        if joined.count <= 150 { return trimTo(joined, max: 300) }
+        if joined.count <= 110 { return trimTo(joined, max: 160) }
 
         let ranked = sentences.enumerated()
             .map { (sentence: $0.element, index: $0.offset, score: scoreSentence($0.element)) }
@@ -218,7 +218,7 @@ enum Analyzer {
                 return first.index < second.index
             }
         let picked = ranked.prefix(2).sorted { $0.index < $1.index }
-        return trimTo(picked.map(\.sentence).joined(separator: " "), max: 300)
+        return trimTo(picked.map(\.sentence).joined(separator: " "), max: 160)
     }
 
     // MARK: - Suggested replies
@@ -367,7 +367,13 @@ enum Analyzer {
 
         let deadline = isNewsletter || fromMe ? nil : extractDeadline(content)
         let actionItems = isNewsletter || fromMe ? [] : extractActionItems(sentences)
-        let summary = summarizeSentences(sentences, subject: subject)
+        let summary: String
+        if actionItems.count >= 2 {
+            // Two clear asks make the shortest, most useful summary.
+            summary = trimTo(actionItems.prefix(2).joined(separator: " "), max: 160)
+        } else {
+            summary = summarizeSentences(sentences, subject: subject)
+        }
         let needsYou = !fromMe && (category == .action || category == .meeting)
 
         var result = ThreadAnalysis(

@@ -108,6 +108,18 @@ struct LumenMailTests {
         #expect(store.thread(by: draftID)?.folder == .sent)
     }
 
+    @Test func summariesStayShortAndLeadWithTheAsks() {
+        let threads = SeedData.threads()
+        let launch = threads.first { $0.id == "t-launch" }!
+        let analysis = Analyzer.analyzeThread(launch, me: me)
+        #expect(analysis.summary.hasPrefix("Approve the homepage"))
+        #expect(analysis.summary.count <= 160)
+        for thread in threads where thread.folder == .inbox {
+            let summary = Analyzer.analyzeThread(thread, me: me).summary
+            #expect(summary.count <= 160)
+        }
+    }
+
     @Test func cloudBackendConfigurationValidation() {
         #expect(AIProviderSettings(baseURL: "https://lumen-mail-ai.example.workers.dev/v1", model: "model").isConfigured)
         #expect(!AIProviderSettings(baseURL: "", model: "model").isConfigured)

@@ -32,11 +32,10 @@ ASSET = "LumenMail.ipa"
 ICON_PATH = "LumenMail/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 TINT_COLOR = "0E4A38"
 CATEGORY = "productivity"
-SUBTITLE = "Calm, AI-powered email"
+SUBTITLE = "Calm email for ADHD and autism"
 DESCRIPTION = (
-    "Lumen Mail is a calm, AI-powered email client for iPhone and iPad. Lumen triages your inbox, summarizes "
-    "threads, suggests ready-to-send replies, and answers questions about your mail — on-device and offline by "
-    "default, with an optional free Cloudflare backend."
+    "A calm email app for people with ADHD and autism. Lumen summarizes each message in plain words, shows one "
+    "next step, and keeps the rest out of the way. Simple, quiet, and easy to digest."
 )
 # how many builds the list keeps
 KEEP = 15

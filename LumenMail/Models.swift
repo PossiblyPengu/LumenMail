@@ -124,23 +124,23 @@ enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var emptyTitle: String {
         switch self {
-        case .inbox: return "Inbox zero"
+        case .inbox: return "No mail"
         case .starred: return "No starred mail"
         case .sent: return "Nothing sent yet"
         case .drafts: return "No drafts"
-        case .archive: return "Archive is empty"
+        case .archive: return "Nothing archived"
         case .trash: return "Trash is empty"
         }
     }
 
     var emptyMessage: String {
         switch self {
-        case .inbox: return "When new mail arrives, Lumen will sort what needs you from what can wait."
-        case .starred: return "Star the conversations you want to keep close."
-        case .sent: return "Messages you send will appear here."
-        case .drafts: return "Start a message and save it for later."
-        case .archive: return "Conversations you archive will live here, out of your way."
-        case .trash: return "Deleted conversations stay here until you remove them for good."
+        case .inbox: return "New mail will show up here."
+        case .starred: return "Star messages you want to find later."
+        case .sent: return "Messages you send show up here."
+        case .drafts: return "Drafts you save show up here."
+        case .archive: return "Archived mail shows up here."
+        case .trash: return "Deleted mail shows up here."
         }
     }
 }

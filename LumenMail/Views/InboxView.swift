@@ -2,22 +2,20 @@
 //  InboxView.swift
 //  LumenMail
 //
+//  A low-load inbox: one thing to start with, a few short rows, and the rest
+//  folded away until it is wanted.
+//
 
 import SwiftUI
 
-private enum InboxScope: String {
-    case focus
-    case all
-}
-
 struct InboxView: View {
     @EnvironmentObject private var store: MailStore
-    @Binding var selectedTab: AppTab
 
     @State private var path: [String] = []
     @State private var searchText = ""
-    @State private var scope: InboxScope = .focus
     @State private var composeConfig: ComposeConfig?
+    @State private var showMoreReplies = false
+    @State private var showCanWait = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -31,6 +29,8 @@ struct InboxView: View {
                 .background(Theme.canvas)
                 .onChange(of: store.selectedFolder) { _, _ in
                     searchText = ""
+                    showMoreReplies = false
+                    showCanWait = false
                 }
             }
             .navigationTitle(store.selectedFolder.title)
@@ -61,11 +61,7 @@ struct InboxView: View {
                     Button {
                         store.selectedFolder = folder
                     } label: {
-                        let unread = store.unreadCount(in: folder)
-                        Label(
-                            unread > 0 ? "\(folder.title)  ·  \(unread) unread" : folder.title,
-                            systemImage: folder.icon
-                        )
+                        Label(folder.title, systemImage: folder.icon)
                     }
                 }
             } label: {
@@ -101,7 +97,7 @@ struct InboxView: View {
                     EmptyFolderView(
                         icon: "magnifyingglass",
                         title: "No matches",
-                        message: "Try a sender, a subject, or a word from the message."
+                        message: "Try a name, subject, or word."
                     )
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -109,8 +105,6 @@ struct InboxView: View {
             } else {
                 Section {
                     ForEach(results) { threadRow($0) }
-                } header: {
-                    sectionHeader("\(results.count) result\(results.count == 1 ? "" : "s")")
                 }
             }
         } else if store.selectedFolder == .inbox {
@@ -123,59 +117,76 @@ struct InboxView: View {
     @ViewBuilder
     private var inboxContent: some View {
         let split = store.inboxSplit()
+        let top = split.needsYou.first
+        let more = Array(split.needsYou.dropFirst())
 
         Section {
-            BriefingCard(
-                needs: split.needsYou,
-                waitingCount: split.canWait.count,
-                onOpen: { id in path.append(id) },
-                onBriefing: { selectedTab = .assistant }
+            StartHereCard(
+                thread: top,
+                moreReplies: more.count,
+                canWait: split.canWait.count,
+                onOpen: { id in path.append(id) }
             )
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
-
-            ScopeToggle(scope: $scope, needsCount: split.needsYou.count)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
         }
 
-        if scope == .focus {
-            if split.needsYou.isEmpty && split.canWait.isEmpty {
-                inboxEmptyRow
-            } else {
-                if !split.needsYou.isEmpty {
-                    Section {
-                        ForEach(split.needsYou) { threadRow($0) }
-                    } header: {
-                        sectionHeader("Needs you", count: split.needsYou.count)
+        if !more.isEmpty {
+            let visible = showMoreReplies ? more : Array(more.prefix(3))
+            Section {
+                ForEach(visible) { threadRow($0) }
+                if more.count > 3 {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { showMoreReplies.toggle() }
+                    } label: {
+                        Text(showMoreReplies ? "Show fewer" : "Show \(more.count - 3) more")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 4)
                     }
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 28, bottom: 8, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 }
-                if !split.canWait.isEmpty {
-                    Section {
-                        ForEach(split.canWait) { threadRow($0) }
-                    } header: {
-                        sectionHeader("Can wait", count: split.canWait.count)
-                    } footer: {
-                        Text("Lumen moves updates and newsletters here so they stay out of your way.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.top, 2)
-                            .padding(.bottom, 12)
-                    }
-                }
+            } header: {
+                sectionHeader("Also needs a reply", count: more.count)
             }
-        } else {
-            let all = store.threads(in: .inbox)
-            if all.isEmpty {
-                inboxEmptyRow
-            } else {
-                Section {
-                    ForEach(all) { threadRow($0) }
-                } header: {
-                    sectionHeader("All mail", count: all.count)
+        }
+
+        if !split.canWait.isEmpty {
+            Section {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showCanWait.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Can wait")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("\(split.canWait.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Theme.card, in: Capsule())
+                            .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+                        Spacer()
+                        Image(systemName: showCanWait ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 4, leading: 24, bottom: 4, trailing: 20))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+
+                if showCanWait {
+                    ForEach(split.canWait) { threadRow($0) }
                 }
             }
         }
@@ -197,29 +208,17 @@ struct InboxView: View {
         } else {
             Section {
                 ForEach(list) { threadRow($0) }
-            } header: {
-                sectionHeader(store.selectedFolder.title, count: list.count)
             }
         }
     }
 
     private func sectionHeader(_ text: String, count: Int? = nil) -> some View {
         SectionLabel(text: text, count: count)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 4)
             .padding(.top, 8)
-            .padding(.bottom, 6)
+            .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.canvas)
-    }
-
-    private var inboxEmptyRow: some View {
-        EmptyFolderView(
-            icon: MailFolder.inbox.emptyIcon,
-            title: MailFolder.inbox.emptyTitle,
-            message: MailFolder.inbox.emptyMessage
-        )
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
     }
 
     private func threadRow(_ thread: EmailThread) -> some View {
@@ -229,7 +228,7 @@ struct InboxView: View {
             ThreadRow(thread: thread, analysis: store.analysis(for: thread), me: store.me)
         }
         .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: thread.folder != .trash) {
@@ -244,28 +243,28 @@ struct InboxView: View {
     private func trailingActions(_ thread: EmailThread) -> some View {
         if thread.folder == .trash {
             Button(role: .destructive) {
-                withAnimation(.snappy) { store.deleteForever(thread.id) }
+                withAnimation(.easeInOut(duration: 0.2)) { store.deleteForever(thread.id) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
         } else {
             if thread.folder == .archive {
                 Button {
-                    withAnimation(.snappy) { store.restoreToInbox(thread.id) }
+                    withAnimation(.easeInOut(duration: 0.2)) { store.restoreToInbox(thread.id) }
                 } label: {
                     Label("Inbox", systemImage: "tray.and.arrow.down")
                 }
                 .tint(Theme.accent)
             } else {
                 Button {
-                    withAnimation(.snappy) { store.archive(thread.id) }
+                    withAnimation(.easeInOut(duration: 0.2)) { store.archive(thread.id) }
                 } label: {
                     Label("Archive", systemImage: "archivebox")
                 }
                 .tint(Theme.accent)
             }
             Button(role: .destructive) {
-                withAnimation(.snappy) { store.moveToTrash(thread.id) }
+                withAnimation(.easeInOut(duration: 0.2)) { store.moveToTrash(thread.id) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -276,14 +275,14 @@ struct InboxView: View {
     private func leadingActions(_ thread: EmailThread) -> some View {
         if thread.folder != .trash && thread.folder != .sent && thread.folder != .drafts {
             Button {
-                withAnimation(.snappy) { store.toggleRead(thread.id) }
+                withAnimation(.easeInOut(duration: 0.2)) { store.toggleRead(thread.id) }
             } label: {
                 Label(thread.unread ? "Read" : "Unread", systemImage: thread.unread ? "envelope.open" : "envelope.badge")
             }
             .tint(Theme.accent)
         }
         Button {
-            withAnimation(.snappy) { store.toggleStar(thread.id) }
+            withAnimation(.easeInOut(duration: 0.2)) { store.toggleStar(thread.id) }
         } label: {
             Label(thread.starred ? "Unstar" : "Star", systemImage: thread.starred ? "star.slash" : "star")
         }
@@ -291,186 +290,133 @@ struct InboxView: View {
     }
 }
 
-// MARK: - Briefing card
+// MARK: - Start here card
 
-private struct BriefingCard: View {
+private struct StartHereCard: View {
     @EnvironmentObject private var store: MailStore
 
-    let needs: [EmailThread]
-    let waitingCount: Int
+    let thread: EmailThread?
+    let moreReplies: Int
+    let canWait: Int
     let onOpen: (String) -> Void
-    let onBriefing: () -> Void
-
-    private var urgentCount: Int {
-        needs.filter { store.analysis(for: $0).priority == .high }.count
-    }
-
-    private var headline: String {
-        if needs.isEmpty { return "You're all caught up." }
-        return needs.count == 1 ? "1 conversation needs a reply." : "\(needs.count) conversations need a reply."
-    }
-
-    private var subheadline: String {
-        if needs.isEmpty {
-            return "Nothing is waiting on a reply. Enjoy the quiet, or ask Lumen what can wait."
-        }
-        if urgentCount > 0 {
-            let phrase = urgentCount == 1 ? "1 is high priority" : "\(urgentCount) are high priority"
-            return "\(phrase). Lumen sorted everything by urgency, so you can start at the top."
-        }
-        return "Lumen sorted everything by urgency, so you can start at the top."
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(Theme.gold.opacity(0.18))
-                        .frame(width: 30, height: 30)
+        if let thread {
+            let analysis = store.analysis(for: thread)
+            let person = thread.counterpart(me: store.me)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
                     Image(systemName: "sparkles")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.gold)
-                }
-                Text("LUMEN BRIEF")
-                    .font(.caption.weight(.bold))
-                    .tracking(1.2)
-                    .foregroundStyle(Theme.cream.opacity(0.86))
-                Spacer(minLength: 4)
-                Text(Date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Theme.cream.opacity(0.58))
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(headline)
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(Theme.cream)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(subheadline)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.cream.opacity(0.74))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let top = needs.first {
-                let person = top.counterpart(me: store.me)
-                Button {
-                    onOpen(top.id)
-                } label: {
-                    HStack(spacing: 12) {
-                        AvatarView(person: person, size: 38)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("TOP PRIORITY")
-                                .font(.system(size: 9, weight: .bold))
-                                .tracking(0.9)
-                                .foregroundStyle(Theme.gold)
-                            Text(person.name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.cream)
-                                .lineLimit(1)
-                            Text(top.subject)
-                                .font(.caption)
-                                .foregroundStyle(Theme.cream.opacity(0.68))
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.cream.opacity(0.8))
-                    }
-                    .padding(12)
-                    .background(Theme.cream.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Theme.cream.opacity(0.10), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            HStack(spacing: 14) {
-                Button(action: onBriefing) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkles")
-                            .font(.caption.weight(.bold))
-                        Text("Open briefing")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .foregroundStyle(Theme.forestDeep)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Theme.cream, in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(store.inboxUnreadCount) unread")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                    Text("Start here")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.cream.opacity(0.86))
-                    Text("\(waitingCount) can wait")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.cream.opacity(0.58))
+                        .foregroundStyle(Theme.accent)
                 }
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.forest, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(Theme.cream.opacity(0.08), lineWidth: 1)
-        )
-        .shadow(color: Theme.forest.opacity(0.18), radius: 18, x: 0, y: 10)
-    }
-}
 
-// MARK: - Focus / All toggle
+                HStack(alignment: .center, spacing: 10) {
+                    AvatarView(person: person, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(person.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(thread.subject)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
 
-private struct ScopeToggle: View {
-    @Binding var scope: InboxScope
-    let needsCount: Int
+                Text(MailText.trimTo(analysis.summary, max: 150))
+                    .font(.subheadline)
+                    .lineSpacing(3)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-    var body: some View {
-        HStack(spacing: 4) {
-            button(value: .focus, title: "Focus", icon: "sparkles", badge: needsCount)
-            button(value: .all, title: "All mail", icon: "tray", badge: nil)
-        }
-        .padding(4)
-        .background(Theme.card, in: Capsule())
-        .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
-    }
+                if let deadline = analysis.deadline {
+                    Label(deadlineLabel(deadline), systemImage: "clock")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.goldInk)
+                }
 
-    private func button(value: InboxScope, title: String, icon: String, badge: Int?) -> some View {
-        let isSelected = scope == value
-        return Button {
-            withAnimation(.snappy(duration: 0.22)) { scope = value }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                if let badge, badge > 0 {
-                    Text("\(badge)")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .foregroundStyle(isSelected ? Theme.cream : Theme.accent)
-                        .background(
-                            isSelected ? Theme.cream.opacity(0.18) : Theme.accent.opacity(0.12),
-                            in: Capsule()
-                        )
+                Button {
+                    onOpen(thread.id)
+                } label: {
+                    HStack {
+                        Text("Open email")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(Theme.cream)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Theme.forest, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                if moreReplies > 0 || canWait > 0 {
+                    Text(footnote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .foregroundStyle(isSelected ? Theme.cream : Color.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(isSelected ? Theme.forest : Color.clear, in: Capsule())
-            .contentShape(Capsule())
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: 1)
+            )
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                    Text("All clear")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                Text("Nothing needs a reply right now.")
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if canWait > 0 {
+                    Text("\(canWait) \(canWait == 1 ? "message" : "messages") can wait below.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: 1)
+            )
         }
-        .buttonStyle(.plain)
+    }
+
+    private var footnote: String {
+        var parts: [String] = []
+        if moreReplies > 0 {
+            parts.append("\(moreReplies) more \(moreReplies == 1 ? "needs" : "need") a reply")
+        }
+        if canWait > 0 {
+            parts.append("\(canWait) can wait")
+        }
+        return parts.joined(separator: " · ") + "."
+    }
+
+    private func deadlineLabel(_ deadline: String) -> String {
+        guard let first = deadline.first else { return deadline }
+        return first.uppercased() + deadline.dropFirst()
     }
 }
 
@@ -492,106 +438,62 @@ struct ThreadRow: View {
             return counterpart
         }()
 
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack(alignment: .bottomTrailing) {
-                    AvatarView(person: avatarPerson, size: 42)
-                    if thread.unread {
-                        Circle()
-                            .fill(Theme.accent)
-                            .frame(width: 11, height: 11)
-                            .overlay(Circle().stroke(Theme.card, lineWidth: 2))
-                            .offset(x: 2, y: 2)
-                    }
+        HStack(alignment: .top, spacing: 10) {
+            ZStack(alignment: .topTrailing) {
+                AvatarView(person: avatarPerson, size: 34)
+                if thread.unread {
+                    Circle()
+                        .fill(Theme.accent)
+                        .frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 1.5))
+                        .offset(x: 1, y: -1)
                 }
+            }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(thread.listTitle(me: me))
-                            .font(.subheadline.weight(thread.unread ? .bold : .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(thread.lastActivity.mailTimestamp)
-                            .font(.caption2.weight(thread.unread ? .semibold : .regular))
-                            .foregroundStyle(thread.unread ? Theme.accent : Color.secondary)
-                    }
-                    Text(thread.subject)
-                        .font(.subheadline.weight(thread.unread ? .semibold : .regular))
-                        .foregroundStyle(.primary.opacity(thread.unread ? 1 : 0.86))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(thread.listTitle(me: me))
+                        .font(.subheadline.weight(thread.unread ? .bold : .semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(previewText(latestIsMine: latestIsMine))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            HStack(spacing: 6) {
-                tags(latestIsMine: latestIsMine)
-                Spacer(minLength: 0)
-                if thread.starred {
-                    Image(systemName: "star.fill")
+                    Spacer(minLength: 4)
+                    Text(thread.lastActivity.mailTimestamp)
                         .font(.caption2)
-                        .foregroundStyle(Theme.goldInk)
-                        .accessibilityLabel("Starred")
-                }
-                if !latest.attachments.isEmpty {
-                    Image(systemName: "paperclip")
-                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Has attachment")
                 }
+                Text(thread.subject)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(previewText(latestIsMine: latestIsMine))
+                    .font(.footnote)
+                    .foregroundStyle(.primary.opacity(0.82))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.leading, 54)
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(thread.unread ? Theme.accent.opacity(0.24) : Theme.cardStroke, lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 4)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func previewText(latestIsMine: Bool) -> String {
         let latest = thread.latestMessage
         if thread.folder == .drafts {
             let clean = Analyzer.cleanBody(latest.body)
-            return clean.isEmpty ? "Empty draft" : MailText.trimTo(clean, max: 180)
+            return clean.isEmpty ? "Empty draft" : MailText.trimTo(clean, max: 120)
         }
         if latestIsMine {
-            return "You: " + MailText.trimTo(Analyzer.cleanBody(latest.body), max: 180)
+            return "You: " + MailText.trimTo(Analyzer.cleanBody(latest.body), max: 115)
         }
         if thread.folder == .inbox || thread.folder == .archive {
-            return MailText.trimTo(analysis.summary, max: 190)
+            return MailText.trimTo(analysis.summary, max: 120)
         }
-        return MailText.trimTo(Analyzer.cleanBody(latest.body), max: 180)
-    }
-
-    @ViewBuilder
-    private func tags(latestIsMine: Bool) -> some View {
-        if thread.folder == .drafts {
-            TagPill(text: "Draft", icon: "pencil", tint: Theme.goldInk)
-        } else if thread.folder == .trash {
-            TagPill(text: "Trash", icon: "trash", tint: .secondary)
-        } else if latestIsMine {
-            if thread.starred {
-                TagPill(text: "Starred", icon: "star.fill", tint: Theme.goldInk)
-            }
-        } else if let deadline = analysis.deadline {
-            TagPill(text: deadline, icon: "clock", tint: Theme.clay)
-        } else if analysis.category == .meeting {
-            TagPill(text: "Meeting", icon: "calendar", tint: Theme.goldInk)
-        } else if analysis.category == .newsletter {
-            TagPill(text: "Newsletter", icon: "newspaper", tint: .secondary)
-        } else if analysis.needsYou {
-            TagPill(text: "Needs you", icon: "sparkles", tint: Theme.accent)
-        } else if analysis.category == .fyi && thread.folder == .inbox {
-            TagPill(text: "FYI", icon: "info.circle", tint: .secondary)
-        }
+        return MailText.trimTo(Analyzer.cleanBody(latest.body), max: 120)
     }
 }

@@ -2,67 +2,70 @@
 //  Theme.swift
 //  LumenMail
 //
+//  A calm palette for a low-stimulation inbox: warm paper, soft sage, few strong
+//  accents, and gentle contrast in both light and dark mode.
+//
 
 import SwiftUI
 import UIKit
 
 enum Theme {
-    // Brand constants taken from the Lumen Mail icon.
-    static let forest = Color(red: 0.047, green: 0.231, blue: 0.176)
-    static let forestDeep = Color(red: 0.031, green: 0.157, blue: 0.118)
-    static let cream = Color(red: 0.973, green: 0.949, blue: 0.878)
-    static let gold = Color(red: 0.925, green: 0.780, blue: 0.463)
+    // Brand colors, muted for a calmer screen.
+    static let forest = Color(red: 0.118, green: 0.302, blue: 0.247)
+    static let forestDeep = Color(red: 0.086, green: 0.235, blue: 0.192)
+    static let cream = Color(red: 0.976, green: 0.961, blue: 0.925)
+    static let gold = Color(red: 0.878, green: 0.749, blue: 0.502)
 
     static let accent = Color("AccentColor")
 
     static let canvas = Color(
-        light: UIColor.lumen(246, 243, 236),
-        dark: UIColor.lumen(13, 18, 16)
+        light: UIColor.lumen(247, 245, 239),
+        dark: UIColor.lumen(16, 21, 19)
     )
 
     static let card = Color(
         light: UIColor.lumen(255, 255, 255),
-        dark: UIColor.lumen(23, 30, 27)
+        dark: UIColor.lumen(24, 30, 27)
     )
 
     static let cardStroke = Color(
-        light: UIColor.lumen(230, 224, 211),
-        dark: UIColor.lumen(43, 55, 49)
+        light: UIColor.lumen(232, 227, 217),
+        dark: UIColor.lumen(42, 53, 48)
     )
 
     static let aiSurface = Color(
-        light: UIColor.lumen(234, 243, 237),
-        dark: UIColor.lumen(21, 37, 31)
+        light: UIColor.lumen(238, 243, 239),
+        dark: UIColor.lumen(24, 37, 31)
     )
 
     static let aiStroke = Color(
-        light: UIColor.lumen(203, 222, 208),
-        dark: UIColor.lumen(42, 68, 57)
+        light: UIColor.lumen(214, 226, 217),
+        dark: UIColor.lumen(46, 70, 59)
     )
 
     static let clay = Color(
-        light: UIColor.lumen(176, 77, 44),
-        dark: UIColor.lumen(240, 150, 116)
+        light: UIColor.lumen(168, 102, 74),
+        dark: UIColor.lumen(224, 161, 132)
     )
 
     static let goldInk = Color(
-        light: UIColor.lumen(133, 96, 20),
-        dark: UIColor.lumen(231, 197, 116)
+        light: UIColor.lumen(128, 101, 48),
+        dark: UIColor.lumen(216, 192, 138)
     )
 
     static let divider = Color(
-        light: UIColor.lumen(232, 226, 214),
-        dark: UIColor.lumen(39, 49, 44)
+        light: UIColor.lumen(234, 229, 219),
+        dark: UIColor.lumen(41, 51, 46)
     )
 
     private static let avatarPalette: [Color] = [
-        Color(red: 0.15, green: 0.42, blue: 0.33),
-        Color(red: 0.71, green: 0.45, blue: 0.14),
-        Color(red: 0.21, green: 0.40, blue: 0.61),
-        Color(red: 0.63, green: 0.28, blue: 0.34),
-        Color(red: 0.41, green: 0.32, blue: 0.59),
-        Color(red: 0.10, green: 0.47, blue: 0.51),
-        Color(red: 0.48, green: 0.38, blue: 0.24)
+        Color(red: 0.24, green: 0.42, blue: 0.36),
+        Color(red: 0.58, green: 0.43, blue: 0.25),
+        Color(red: 0.29, green: 0.40, blue: 0.52),
+        Color(red: 0.52, green: 0.33, blue: 0.37),
+        Color(red: 0.42, green: 0.36, blue: 0.54),
+        Color(red: 0.20, green: 0.45, blue: 0.46),
+        Color(red: 0.45, green: 0.38, blue: 0.28)
     ]
 
     static func avatarColor(for seed: String) -> Color {

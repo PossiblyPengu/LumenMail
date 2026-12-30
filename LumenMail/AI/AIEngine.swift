@@ -233,12 +233,12 @@ enum AIEngine {
     // MARK: - Thread analysis
 
     private static let enrichSystem = [
-        "You are Lumen, an AI email assistant inside an email client.",
+        "You are Lumen, a calm email assistant for people with ADHD and autism.",
         "Analyze the latest message in the thread for the mailbox owner.",
         "Return ONLY a valid JSON object, with no markdown fences, using exactly these keys:",
-        "{\"summary\": string (max 2 sentences, plain text), \"actionItems\": string[] (max 3 short imperative tasks, empty if none), \"needsReply\": boolean, \"priority\": \"high\"|\"medium\"|\"low\", \"category\": \"action\"|\"meeting\"|\"fyi\"|\"newsletter\", \"deadline\": string|null (short, e.g. \"by Friday\" or null), \"smartReplies\": [{\"label\": string, \"text\": string}]}",
-        "smartReplies must contain 3 ready-to-send replies in the voice of the mailbox owner, each with a brief greeting and sign-off, or an empty array when the message is a newsletter, FYI, or sent by the owner.",
-        "Be specific, concise and grounded only in the email. Never invent facts, dates or commitments. If the email says no action is needed but still asks for something, surface the real ask."
+        "{\"summary\": string (one or two very short sentences, plain text, max 28 words), \"actionItems\": string[] (max 3 short imperative tasks, empty if none), \"needsReply\": boolean, \"priority\": \"high\"|\"medium\"|\"low\", \"category\": \"action\"|\"meeting\"|\"fyi\"|\"newsletter\", \"deadline\": string|null (short, e.g. \"by Friday\" or null), \"smartReplies\": [{\"label\": string, \"text\": string}]}",
+        "smartReplies must contain 3 ready-to-send replies in the voice of the mailbox owner, each short and plain with a brief greeting and sign-off, or an empty array when the message is a newsletter, FYI, or sent by the owner.",
+        "Use calm, literal, plain language. No pressure, no guilt, no exclamation marks. Be specific and grounded only in the email. Never invent facts, dates or commitments. If the email says no action is needed but still asks for something, surface the real ask."
     ].joined(separator: "\n")
 
     static func enrichThread(_ thread: EmailThread, me: Person, settings: AIProviderSettings) async -> ThreadAnalysis {
@@ -325,7 +325,7 @@ enum AIEngine {
             category: category,
             needsReply: needsReply,
             needsYou: !fromMe && needsReply && category != .newsletter,
-            summary: MailText.trimTo(summary, max: 420),
+            summary: MailText.trimTo(summary, max: 220),
             actionItems: actionItems,
             deadline: deadline,
             smartReplies: smartReplies,
@@ -379,7 +379,7 @@ enum AIEngine {
         let localText = localAnalysis.smartReplies.first?.text ?? defaultReply(thread: thread, me: me)
         guard settings.isConfigured else { return DraftResult(text: localText, warning: nil) }
 
-        let system = "You write email replies on behalf of \(me.name) <\(me.email)>. Write a ready-to-send reply to the latest message in the thread. Be concise, warm, specific and grounded only in the thread. Include a brief greeting and sign-off. Return only the reply body, with no subject line and no markdown."
+        let system = "You write email replies on behalf of \(me.name) <\(me.email)>. Write a short, calm, ready-to-send reply to the latest message in the thread. Use plain language, at most 80 words, with one clear next step if needed. Be warm, literal and grounded only in the thread. Include a brief greeting and sign-off. Return only the reply body, with no subject line and no markdown."
         var user = buildThreadContext(thread: thread, me: me)
         let trimmedNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmedNotes.isEmpty {
@@ -463,7 +463,7 @@ enum AIEngine {
             notesLine
         ].joined(separator: "\n")
 
-        let system = "You write emails on behalf of \(me.name) <\(me.email)>. Write a ready-to-send email body from the mailbox owner to the recipients. Follow the subject and the owner's rough notes or current draft when they are given. Be concise, warm and specific, include a brief greeting and sign-off, and return only the email body with no subject line and no markdown."
+        let system = "You write emails on behalf of \(me.name) <\(me.email)>. Write a short, calm, ready-to-send email body from the mailbox owner to the recipients. Follow the subject and the owner's rough notes or current draft when they are given. Use plain, literal language, at most 100 words, with a brief greeting and sign-off. Return only the email body, no subject line and no markdown."
 
         do {
             let text = try await callProvider(
@@ -524,13 +524,13 @@ enum AIEngine {
     // MARK: - Inbox assistant
 
     private static let askSystem = [
-        "You are Lumen, an AI assistant inside an email client.",
+        "You are Lumen, a calm email assistant for people with ADHD and autism.",
         "Answer the mailbox owner's question about their inbox using only the inbox context provided.",
-        "Be concise, practical and specific. Refer to senders and subjects by name.",
-        "Use short paragraphs and \"-\" bullet points. Bold the key phrase at the start of each bullet when listing emails.",
-        "If asked to catch up, lead with what needs attention and why, give the concrete next step, then mention what can wait.",
-        "If asked to find something, list the closest matches with a one-line reason.",
-        "Never invent emails, facts, dates or commitments. If the context does not contain the answer, say so plainly."
+        "Use plain, literal language and lead with the most important point. Keep it short: at most 3 short bullets or 2 short paragraphs.",
+        "Refer to senders and subjects by name. Bold the key phrase at the start of each bullet when listing emails.",
+        "If asked to catch up, name one thing to start with, then at most 2 more, then what can wait.",
+        "If asked to find something, list at most 2 closest matches with a one-line reason.",
+        "Avoid pressure, guilt or urgency unless the email is truly urgent. Never invent emails, facts, dates or commitments. If the context does not contain the answer, say so plainly."
     ].joined(separator: "\n")
 
     static func askInbox(

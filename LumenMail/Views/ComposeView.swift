@@ -209,12 +209,7 @@ struct ComposeView: View {
             }
             .buttonStyle(.plain)
             .disabled(isWorking)
-
             Spacer()
-
-            Text(wordCountLabel)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 4)
     }
@@ -223,85 +218,61 @@ struct ComposeView: View {
 
     private var aiCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: "sparkles")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.accent)
-                Text("LUMEN AI")
-                    .font(.caption.weight(.bold))
-                    .tracking(0.9)
-                    .foregroundStyle(Theme.accent)
+                Text("Need a hand?")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                 Spacer()
-                Text(AIEngine.hasCloudAccess ? "Cloud + on-device" : "On-device")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Theme.card.opacity(0.7), in: Capsule())
+                if isWorking && workingAction == .draft {
+                    ProgressView()
+                        .controlSize(.small)
+                }
             }
+
+            Text(aiDraftSubtitle)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Button {
                 runAIDraft()
             } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Theme.forest)
-                            .frame(width: 34, height: 34)
-                        Image(systemName: "sparkles")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Theme.gold)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(aiDraftTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text(aiDraftSubtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 4)
-                    if isWorking && workingAction == .draft {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "arrow.right.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(Theme.accent)
-                    }
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.caption.weight(.bold))
+                    Text(aiDraftTitle)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                        .font(.caption.weight(.semibold))
                 }
-                .padding(12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .stroke(Theme.aiStroke, lineWidth: 1)
                 )
             }
             .buttonStyle(.plain)
             .disabled(isWorking)
 
-            if bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("Type a draft and Lumen can make it shorter, friendlier, or more formal.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 2)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Polish this draft")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
-                        ForEach(RewriteTone.allCases) { tone in
-                            rewriteButton(tone)
-                        }
+            if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(RewriteTone.allCases) { tone in
+                        rewriteButton(tone)
                     }
                 }
             }
         }
         .padding(14)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(Theme.aiStroke, lineWidth: 1)
         )
     }
@@ -376,35 +347,21 @@ struct ComposeView: View {
             && !isWorking
     }
 
-    private var wordCountLabel: String {
-        let words = bodyText.split(whereSeparator: { $0.isWhitespace }).count
-        if words == 0 { return "Empty draft" }
-        return words == 1 ? "1 word" : "\(words) words"
-    }
-
     private var aiDraftTitle: String {
         let hasDraft = !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if case .reply = config.kind {
-            return hasDraft ? "Redraft reply with AI" : "Draft reply with AI"
+            return hasDraft ? "Redraft reply" : "Draft a reply"
         }
-        return hasDraft ? "Redraft with AI" : "Draft with AI"
+        return hasDraft ? "Redraft" : "Draft for me"
     }
 
     private var aiDraftSubtitle: String {
         let hasDraft = !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         switch config.kind {
         case .reply:
-            if AIEngine.hasCloudAccess {
-                return "A ready-to-send answer grounded in this thread."
-            }
-            return "Uses Lumen's best on-device reply for this thread."
+            return hasDraft ? "A fresh, short reply based on this email." : "A short reply you can edit before sending."
         case .new, .draft:
-            if hasDraft {
-                return "Turn your notes into a polished message."
-            }
-            return AIEngine.hasCloudAccess
-                ? "A first version from the subject and recipient."
-                : "A simple starting point from the subject and recipient."
+            return hasDraft ? "Make your draft shorter, friendlier, or more formal." : "A short first draft you can edit."
         }
     }
 
