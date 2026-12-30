@@ -109,6 +109,7 @@ struct ComposeView: View {
             .toolbar { toolbarContent }
             .interactiveDismissDisabled(isWorking)
         }
+        .calmDisplay()
     }
 
     // MARK: - Navigation bar
@@ -141,7 +142,7 @@ struct ComposeView: View {
                 Text("To")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(minWidth: 58, alignment: .leading)
                 TextField("name@example.com", text: $toText)
                     .font(.subheadline)
                     .keyboardType(.emailAddress)
@@ -160,7 +161,7 @@ struct ComposeView: View {
                 Text("Subject")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(minWidth: 58, alignment: .leading)
                 TextField("Subject", text: $subjectText)
                     .font(.subheadline.weight(.medium))
                     .focused($focusedField, equals: .subject)

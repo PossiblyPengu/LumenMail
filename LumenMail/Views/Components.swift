@@ -85,6 +85,8 @@ struct EmptyFolderView: View {
 }
 
 struct SectionLabel: View {
+    @AppStorage(CalmKeys.showCounts) private var showCounts = true
+
     let text: String
     var count: Int? = nil
 
@@ -94,7 +96,7 @@ struct SectionLabel: View {
                 .font(.caption.weight(.bold))
                 .tracking(0.8)
                 .foregroundStyle(.secondary)
-            if let count {
+            if let count, showCounts {
                 Text("\(count)")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(Theme.accent)
@@ -103,5 +105,18 @@ struct SectionLabel: View {
                     .background(Theme.accent.opacity(0.12), in: Capsule())
             }
         }
+    }
+}
+
+extension View {
+    func settingsCard() -> some View {
+        self
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Theme.cardStroke, lineWidth: 1)
+            )
     }
 }

@@ -10,6 +10,8 @@ import SwiftUI
 
 struct InboxView: View {
     @EnvironmentObject private var store: MailStore
+    @AppStorage(CalmKeys.inboxBatch) private var inboxBatch = 3
+    @AppStorage(CalmKeys.showCounts) private var showCounts = true
 
     @State private var path: [String] = []
     @State private var searchText = ""
@@ -133,14 +135,15 @@ struct InboxView: View {
         }
 
         if !more.isEmpty {
-            let visible = showMoreReplies ? more : Array(more.prefix(3))
+            let batch = max(1, inboxBatch)
+            let visible = showMoreReplies ? more : Array(more.prefix(batch))
             Section {
                 ForEach(visible) { threadRow($0) }
-                if more.count > 3 {
+                if more.count > batch {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showMoreReplies.toggle() }
+                        Calm.animate { showMoreReplies.toggle() }
                     } label: {
-                        Text(showMoreReplies ? "Show fewer" : "Show \(more.count - 3) more")
+                        Text(showMoreReplies ? "Show fewer" : "Show more")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,19 +162,21 @@ struct InboxView: View {
         if !split.canWait.isEmpty {
             Section {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { showCanWait.toggle() }
+                    Calm.animate { showCanWait.toggle() }
                 } label: {
                     HStack(spacing: 8) {
                         Text("Can wait")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.primary)
-                        Text("\(split.canWait.count)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Theme.card, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+                        if showCounts {
+                            Text("\(split.canWait.count)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Theme.card, in: Capsule())
+                                .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+                        }
                         Spacer()
                         Image(systemName: showCanWait ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold))
@@ -243,28 +248,28 @@ struct InboxView: View {
     private func trailingActions(_ thread: EmailThread) -> some View {
         if thread.folder == .trash {
             Button(role: .destructive) {
-                withAnimation(.easeInOut(duration: 0.2)) { store.deleteForever(thread.id) }
+                Calm.animate { store.deleteForever(thread.id) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
         } else {
             if thread.folder == .archive {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { store.restoreToInbox(thread.id) }
+                    Calm.animate { store.restoreToInbox(thread.id) }
                 } label: {
                     Label("Inbox", systemImage: "tray.and.arrow.down")
                 }
                 .tint(Theme.accent)
             } else {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { store.archive(thread.id) }
+                    Calm.animate { store.archive(thread.id) }
                 } label: {
                     Label("Archive", systemImage: "archivebox")
                 }
                 .tint(Theme.accent)
             }
             Button(role: .destructive) {
-                withAnimation(.easeInOut(duration: 0.2)) { store.moveToTrash(thread.id) }
+                Calm.animate { store.moveToTrash(thread.id) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -275,14 +280,14 @@ struct InboxView: View {
     private func leadingActions(_ thread: EmailThread) -> some View {
         if thread.folder != .trash && thread.folder != .sent && thread.folder != .drafts {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { store.toggleRead(thread.id) }
+                Calm.animate { store.toggleRead(thread.id) }
             } label: {
                 Label(thread.unread ? "Read" : "Unread", systemImage: thread.unread ? "envelope.open" : "envelope.badge")
             }
             .tint(Theme.accent)
         }
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) { store.toggleStar(thread.id) }
+            Calm.animate { store.toggleStar(thread.id) }
         } label: {
             Label(thread.starred ? "Unstar" : "Star", systemImage: thread.starred ? "star.slash" : "star")
         }
@@ -294,6 +299,7 @@ struct InboxView: View {
 
 private struct StartHereCard: View {
     @EnvironmentObject private var store: MailStore
+    @AppStorage(CalmKeys.showCounts) private var showCounts = true
 
     let thread: EmailThread?
     let moreReplies: Int
@@ -388,9 +394,14 @@ private struct StartHereCard: View {
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 if canWait > 0 {
-                    Text("\(canWait) \(canWait == 1 ? "message" : "messages") can wait below.")
+                    Text(
+                        showCounts
+                            ? "\(canWait) \(canWait == 1 ? "message" : "messages") can wait below."
+                            : "Messages can wait below when you're ready."
+                    )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(16)
@@ -404,6 +415,11 @@ private struct StartHereCard: View {
     }
 
     private var footnote: String {
+        if !showCounts {
+            if moreReplies > 0 && canWait > 0 { return "More need a reply, and some can wait." }
+            if moreReplies > 0 { return "More need a reply below." }
+            return "Some can wait below."
+        }
         var parts: [String] = []
         if moreReplies > 0 {
             parts.append("\(moreReplies) more \(moreReplies == 1 ? "needs" : "need") a reply")

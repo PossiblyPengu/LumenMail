@@ -25,6 +25,7 @@ struct SettingsView: View {
                     VStack(spacing: 14) {
                         hero
                         accountCard
+                        displayCard
                         cloudCard
                         mailboxCard
                         footer
@@ -118,6 +119,39 @@ struct SettingsView: View {
         .settingsCard()
     }
 
+    private var displayCard: some View {
+        NavigationLink {
+            CalmDisplayView()
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Theme.accent.opacity(0.12))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: "textformat.size")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Calm display")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    Text("Text size, colors, motion, and Show more.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .settingsCard()
+    }
+
     private var cloudCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -144,7 +178,7 @@ struct SettingsView: View {
             Divider()
 
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { showDetails.toggle() }
+                Calm.animate { showDetails.toggle() }
             } label: {
                 HStack {
                     Text("Connection details")
@@ -315,18 +349,5 @@ struct SettingsView: View {
     private func reload() {
         cloudURL = AIEngine.cloudURL()
         model = AIEngine.model()
-    }
-}
-
-private extension View {
-    func settingsCard() -> some View {
-        self
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Theme.cardStroke, lineWidth: 1)
-            )
     }
 }

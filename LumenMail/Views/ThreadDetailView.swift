@@ -375,7 +375,7 @@ struct ThreadDetailView: View {
         if canCollapse {
             VStack(spacing: 12) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { messagesExpanded.toggle() }
+                    Calm.animate { messagesExpanded.toggle() }
                 } label: {
                     HStack {
                         Text(messagesExpanded ? "Hide full email" : "Read full email")

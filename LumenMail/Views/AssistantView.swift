@@ -305,7 +305,7 @@ struct AssistantView: View {
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
-        withAnimation(.easeOut(duration: 0.25)) {
+        Calm.animateScroll {
             proxy.scrollTo("assistant-bottom", anchor: .bottom)
         }
     }

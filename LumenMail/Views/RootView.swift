@@ -26,5 +26,6 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
         }
         .tint(Theme.accent)
+        .calmDisplay()
     }
 }
