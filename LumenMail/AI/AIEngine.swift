@@ -37,6 +37,12 @@ struct DraftResult: Sendable {
     let warning: String?
 }
 
+struct MeaningResult: Sendable {
+    let text: String
+    let warning: String?
+    let source: AnalysisSource
+}
+
 struct AIProviderError: LocalizedError, Sendable {
     let message: String
 
@@ -452,6 +458,71 @@ enum AIEngine {
             }
         }
         return out.isEmpty ? fallback : Array(out.prefix(3))
+    }
+
+    // MARK: - What does this email mean?
+
+    private static let explainSystem = [
+        "You are Lumen, a calm email assistant for people with ADHD and autism.",
+        "Explain what the latest email in this thread likely means.",
+        "Write exactly 2 or 3 short, literal sentences in plain language, 60 words or fewer in total. No markdown, no bullets, no labels.",
+        "First sentence: what the sender most likely wants and how the tone reads (for example direct, friendly, firm, urgent, or informational).",
+        "Second sentence: any indirect request or social cue (for example gentle wording that still asks for an answer). If there is none, write \"No hidden request.\"",
+        "Last sentence: say clearly whether a reply is expected. Use \"A reply is expected.\" (with a short deadline if the email gives one) or \"No reply is needed.\"",
+        "Use cautious wording such as \"reads as\" or \"likely\". Ground every sentence only in the email. Never invent facts, dates or commitments. Never diagnose, label or judge the sender or the reader."
+    ].joined(separator: "\n")
+
+    static func explainEmail(
+        thread: EmailThread,
+        me: Person,
+        settings: AIProviderSettings
+    ) async -> MeaningResult {
+        let analysis = Analyzer.analyzeThread(thread, me: me)
+        let localText = MeaningRules.explain(thread: thread, me: me, analysis: analysis)
+        guard settings.isConfigured || OnDeviceModel.isAvailable else {
+            return MeaningResult(text: localText, warning: nil, source: .local)
+        }
+
+        do {
+            let cloudContext = buildThreadContext(thread: thread, me: me, compact: false)
+            let deviceContext = buildThreadContext(thread: thread, me: me, compact: true)
+            let reply = try await complete(
+                system: explainSystem,
+                user: cloudContext,
+                compact: (explainSystem, deviceContext),
+                settings: settings,
+                maxTokens: 220
+            )
+            var text = cleanMeaning(reply.text)
+            guard !text.isEmpty else {
+                throw AIProviderError("The AI returned an empty explanation.")
+            }
+
+            let lower = text.lowercased()
+            let namesReply = lower.contains("reply is expected")
+                || lower.contains("no reply is needed")
+                || lower.contains("no reply needed")
+                || lower.contains("reply is not needed")
+            if !namesReply {
+                text += " " + MeaningRules.replyExpectationSentence(analysis: analysis)
+            }
+            return MeaningResult(text: text, warning: nil, source: reply.source)
+        } catch {
+            return MeaningResult(
+                text: localText,
+                warning: userMessage(error) + " Showing a careful on-device reading instead.",
+                source: .local
+            )
+        }
+    }
+
+    private static func cleanMeaning(_ text: String) -> String {
+        var cleaned = text
+            .rxReplace(#"(?m)^\s*[-*•]\s+"#, with: "")
+            .rxReplace(#"(?m)^\s*#+\s*"#, with: "")
+        cleaned = cleaned.rxReplace(#"\s+"#, with: " ")
+        cleaned = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: " \"\n\t"))
+        return String(cleaned.prefix(600))
     }
 
     // MARK: - Drafting

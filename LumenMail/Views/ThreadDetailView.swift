@@ -17,6 +17,9 @@ struct ThreadDetailView: View {
     @State private var composeConfig: ComposeConfig?
     @State private var showDeleteConfirm = false
     @State private var messagesExpanded = false
+    @State private var meaning: MeaningResult?
+    @State private var showMeaning = false
+    @State private var isLoadingMeaning = false
 
     private var thread: EmailThread? {
         store.thread(by: threadID)
@@ -80,6 +83,7 @@ struct ThreadDetailView: View {
 
                 if showsInsight(thread) {
                     insightCard(thread)
+                    meaningSection(thread)
                 }
 
                 messageSection(thread)
@@ -270,6 +274,94 @@ struct ThreadDetailView: View {
         case .local: return "Simple on-device"
         case .deviceModel: return "Apple Intelligence"
         case .model: return "Lumen Cloud"
+        }
+    }
+
+    // MARK: - What does this mean?
+
+    private func meaningSection(_ thread: EmailThread) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                toggleMeaning(thread)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "questionmark.bubble")
+                        .font(.footnote.weight(.semibold))
+                    Text("What does this mean?")
+                        .font(.footnote.weight(.semibold))
+                    Spacer(minLength: 4)
+                    if isLoadingMeaning {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: showMeaning ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                    }
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Theme.cardStroke, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("What does this mean?")
+
+            if showMeaning {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let meaning {
+                        Text(meaning.text)
+                            .font(.footnote)
+                            .lineSpacing(3)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        if let warning = meaning.warning {
+                            WarningBanner(text: warning)
+                        }
+                        Text(meaning.source.label)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Reading the tone…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Theme.aiStroke, lineWidth: 1)
+                )
+            }
+        }
+    }
+
+    private func toggleMeaning(_ thread: EmailThread) {
+        if showMeaning {
+            showMeaning = false
+            return
+        }
+        showMeaning = true
+        guard meaning == nil, !isLoadingMeaning else { return }
+        isLoadingMeaning = true
+        let settings = AIEngine.currentSettings()
+        let me = store.me
+        let targetID = thread.id
+        Task { @MainActor in
+            let result = await AIEngine.explainEmail(thread: thread, me: me, settings: settings)
+            guard self.threadID == targetID else { return }
+            self.meaning = result
+            self.isLoadingMeaning = false
         }
     }
 

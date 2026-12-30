@@ -120,6 +120,33 @@ struct LumenMailTests {
         }
     }
 
+    @Test func meaningRulesExplainIntentAndReplyExpectation() {
+        let threads = SeedData.threads()
+
+        func meaning(_ id: String) -> String {
+            let thread = threads.first { $0.id == id }!
+            return MeaningRules.explain(thread: thread, me: me, analysis: Analyzer.analyzeThread(thread, me: me))
+        }
+
+        let launch = meaning("t-launch")
+        #expect(launch.contains("sign-off request"))
+        #expect(launch.contains("A reply is expected by EOD."))
+        #expect(launch.count < 400)
+
+        let rundown = meaning("t-rundown")
+        #expect(rundown.contains("informational tone"))
+        #expect(rundown.contains("No hidden request."))
+        #expect(rundown.contains("No reply is needed."))
+
+        let coffee = meaning("t-coffee")
+        #expect(coffee.contains("gentle wording"))
+        #expect(coffee.contains("A reply is expected."))
+
+        let offsite = meaning("t-offsite")
+        #expect(offsite.contains("nothing is needed today"))
+        #expect(offsite.contains("A reply is expected by Monday."))
+    }
+
     @Test func cloudBackendConfigurationValidation() {
         #expect(AIProviderSettings(baseURL: "https://lumen-mail-ai.example.workers.dev/v1", model: "model").isConfigured)
         #expect(!AIProviderSettings(baseURL: "", model: "model").isConfigured)

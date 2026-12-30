@@ -14,6 +14,7 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 
 - **Calm inbox** — one "Start here" email, up to three more that need a reply, and a folded "Can wait" section.
 - **In short** — each incoming email gets a short summary, one next step, a deadline when there is one, and three quick replies. The full email opens with one tap.
+- **What does this mean?** — one tap in an email explains the sender's likely intent and tone in two or three short sentences, points out any indirect ask or social cue, and says clearly whether a reply is expected.
 - **Threads and folders** — Inbox, Starred, Sent, Drafts, Archive, and Trash, with search, swipe actions, and a simple detail view.
 - **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.
 - **Ask Lumen** — three one-tap questions ("Catch me up", "What needs a reply?", "What can wait?") and plain-language inbox search.
