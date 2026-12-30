@@ -49,10 +49,12 @@ Every push to `main` builds an unsigned IPA and publishes it as a GitHub release
 In FlareStore, open App Repositories, tap add, and paste the source:
 
 ```
-https://github.com/PossiblyPengu/LumenMail/releases/download/ios-latest/altstore.json
+https://raw.githubusercontent.com/PossiblyPengu/LumenMail/flarestore/apps.json
 ```
 
-Pull requests and manual runs of the **iOS release** workflow build the IPA without publishing it. The pipeline follows Vivarium Reader's release setup: `Tools/publish-release.sh` versions and publishes each build, `make-altstore-source.py` writes the FlareStore source with every release newest first, and `make-update-feed.py` writes the update feed. The app's bundle identifier is `io.github.possiblypengu.lumenmail`.
+This is the generated `apps.json` on the `flarestore` branch, replaced on every release. Use the `raw.githubusercontent.com` URL: FlareStore reads a `github.com/.../releases/...` URL as a GitHub releases feed, which lists each release as a separate app.
+
+Pull requests and manual runs of the **iOS release** workflow build the IPA without publishing it. The pipeline follows Vivarium Reader's release setup: `Tools/publish-release.sh` versions and publishes each build, `make-altstore-source.py` writes the FlareStore source with every release newest first (also stored as `altstore.json` on each release and on `ios-latest`), and `make-update-feed.py` writes the update feed. The app's bundle identifier is `io.github.possiblypengu.lumenmail`.
 
 ## Try it
 

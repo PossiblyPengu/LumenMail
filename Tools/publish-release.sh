@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Publishes a green build on main as a release of its own: every green build is one. It is tagged with the version
 # ios-build.yml gave it (v1.0.123: the project's major.minor and the build number), carries LumenMail.ipa, update.json
-# and altstore.json, and becomes GitHub's "Latest" release. Then the rolling `ios-latest` release — which the FlareStore
-# source (releases/download/ios-latest/altstore.json) and the update feed (releases/download/ios-latest/update.json)
-# point at — takes the same three files.
+# and altstore.json, and becomes GitHub's "Latest" release. Then the rolling `ios-latest` release takes the same three
+# files, and the same source is written to the `flarestore` branch — the raw JSON URL that FlareStore adds (a
+# github.com/releases/... URL is read by FlareStore as a GitHub releases feed, which lists every release as an app).
 set -euo pipefail
 
 OUT=${1:?Pass the directory containing LumenMail.ipa}
@@ -39,6 +39,9 @@ URL="$BASE/releases/download/$TAG/$ASSET"
 ALIAS_URL="$BASE/releases/download/$ROLLING/$ASSET"
 FEED="$BASE/releases/download/$ROLLING/update.json"
 ALT_FEED="$BASE/releases/download/$ROLLING/altstore.json"
+# FlareStore adds this raw JSON URL: raw.githubusercontent.com is read as the AltStore source itself, while a
+# github.com/releases/... URL is recognised as a GitHub releases feed (and lists each release as a separate app).
+SOURCE_URL="https://raw.githubusercontent.com/$REPO/flarestore/apps.json"
 
 # the published feeds carry their history forward; a missing one just means this is the first
 PREV="$OUT/update-prev.json"
@@ -52,7 +55,7 @@ NOTES="$OUT/release-notes.md"
   git log --no-merges --pretty='- %s' -3 "$SHA" 2>/dev/null || true
 } > "$NOTES"
 cat > "$NOTES.release" <<NOTES
-$APP $VERSION from [run $RUN](https://github.com/$REPO/actions/runs/$RUN), commit [${SHA:0:7}](https://github.com/$REPO/commit/$SHA). Unsigned: install it with FlareStore (the source $ALT_FEED), or with Sideloadly from a computer.
+$APP $VERSION from [run $RUN](https://github.com/$REPO/actions/runs/$RUN), commit [${SHA:0:7}](https://github.com/$REPO/commit/$SHA). Unsigned: install it with FlareStore (the source $SOURCE_URL), or with Sideloadly from a computer.
 
 **This release's IPA:** $URL
 NOTES
@@ -64,7 +67,7 @@ python3 "$TOOLS/make-update-feed.py" "${UPDATE_ARGS[@]}"
 # The store source FlareStore adds: one source, one address, every release newest first — the rows already published
 # are carried forward, and the update feed's fill in any build the source missed (this build's feed was just written).
 ALT_ARGS=( "$IPA" "$REPO" "$URL" "$OUT/altstore.json"
-  --alias-url "$ALIAS_URL" --source-url "$ALT_FEED" --notes "$NOTES" --previous "$OUT/update.json" )
+  --alias-url "$ALIAS_URL" --source-url "$SOURCE_URL" --notes "$NOTES" --previous "$OUT/update.json" )
 if [ -f "$ALT_PREV" ]; then ALT_ARGS+=( --previous "$ALT_PREV" ); fi
 python3 "$TOOLS/make-altstore-source.py" "${ALT_ARGS[@]}"
 
@@ -99,3 +102,12 @@ else
   gh release create "$ROLLING" "$IPA" "$OUT/update.json" "$OUT/altstore.json" --repo "$REPO" \
     --title "$APP — latest release ($VERSION)" --notes-file "$NOTES.release" --prerelease --target "$SHA"
 fi
+
+
+# FlareStore's source is this one generated file on its own branch, replaced each release. The branch is fetched as
+# raw JSON (SOURCE_URL above), so FlareStore reads one app with every release in its versions list.
+BLOB=$(git hash-object -w "$OUT/altstore.json")
+TREE=$(printf '100644 blob %s\tapps.json\n' "$BLOB" | git mktree)
+COMMIT=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+  commit-tree "$TREE" -m "$APP $VERSION")
+git push --force origin "$COMMIT:refs/heads/flarestore"
