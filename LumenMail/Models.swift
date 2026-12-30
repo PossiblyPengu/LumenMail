@@ -244,12 +244,14 @@ enum MailCategory: String, Codable, Sendable {
 
 enum AnalysisSource: String, Codable, Sendable {
     case local
+    case deviceModel
     case model
 
     var label: String {
         switch self {
-        case .local: return "On-device"
-        case .model: return "Cloud AI"
+        case .local: return "Basic on-device"
+        case .deviceModel: return "Apple Intelligence"
+        case .model: return "Lumen Cloud"
         }
     }
 }

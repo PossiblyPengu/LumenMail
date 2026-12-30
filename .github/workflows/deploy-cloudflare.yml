@@ -29,6 +29,7 @@ jobs:
           fi
 
       - name: Deploy Worker
+        id: deploy
         if: steps.credentials.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
@@ -36,3 +37,10 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: backend/cloudflare
           command: deploy
+
+      - name: Show the Worker URL
+        if: steps.deploy.outputs.deployment-url != ''
+        run: |
+          echo "### Lumen Cloud is live" >> "$GITHUB_STEP_SUMMARY"
+          echo "Backend URL: \`${{ steps.deploy.outputs.deployment-url }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Paste it into Lumen Mail → Settings → Lumen Cloud → Connection details." >> "$GITHUB_STEP_SUMMARY"

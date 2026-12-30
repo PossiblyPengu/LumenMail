@@ -2,7 +2,13 @@
 
 This Worker gives Lumen Mail cloud AI without putting any provider API key in the app. It exposes an OpenAI-compatible `POST /v1/chat/completions` endpoint and calls Cloudflare Workers AI through the Worker's `AI` binding.
 
-Workers AI has a free daily allocation on the Workers Free plan, so the backend can run at no cost for personal use. When the backend is not configured, unreachable, or over its limit, the app falls back to its on-device engine.
+The default model is **`@cf/google/gemma-4-26b-a4b-it`** (Google's Gemma 4, built from Gemini 3 research): strong at short, calm writing and structured JSON, and inexpensive enough that the free 10,000 Neurons per day lasts for roughly a few hundred email actions. If it is unavailable, the Worker falls back to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`.
+
+Workers AI has a free daily allocation on the Workers Free plan, so the backend can run at no cost for personal use. When the backend is not configured, unreachable, or over its limit, the app tries Apple Intelligence on the iPhone and then its built-in tools.
+
+## Live backend
+
+Lumen Mail already uses the deployed Worker at `https://lumen-mail-ai.andrewcalabrese86.workers.dev/v1` by default, so no setup is needed on the phone. To change it, open **Settings → Lumen Cloud → Connection details**.
 
 ## Deploy
 
@@ -22,7 +28,7 @@ npx wrangler deploy
 
 ## Connect the app
 
-In Lumen Mail, open **Settings → Lumen Cloud**, turn on **Use Lumen Cloud**, and paste the Worker URL (for example `https://lumen-mail-ai.yourname.workers.dev/v1`). Either the base URL or the `/v1` URL works. Leave the model as the default unless you want another Workers AI chat model.
+In Lumen Mail, open **Settings → Lumen Cloud**, turn on **Use Lumen Cloud**, tap **Connection details**, and paste the Worker URL (for example `https://lumen-mail-ai.yourname.workers.dev/v1`). Either the base URL or the `/v1` URL works. The default `https://lumen-mail-ai.andrewcalabrese86.workers.dev/v1` is filled in already. Leave the model as the default unless you want another Workers AI chat model. The app shows which engine answered in each email's "In short" card.
 
 ## Endpoints
 

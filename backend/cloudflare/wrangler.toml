@@ -7,4 +7,4 @@ workers_dev = true
 binding = "AI"
 
 [vars]
-LUMEN_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+LUMEN_MODEL = "@cf/google/gemma-4-26b-a4b-it"

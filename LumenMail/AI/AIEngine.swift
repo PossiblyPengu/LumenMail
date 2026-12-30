@@ -2,10 +2,10 @@
 //  AIEngine.swift
 //  LumenMail
 //
-//  Optional cloud intelligence from your own Cloudflare Worker (Workers AI).
-//  No API key lives in the app: the Worker holds the AI binding and exposes an
-//  OpenAI-compatible /v1/chat/completions endpoint. When no backend URL is
-//  configured (or a request fails) the on-device Analyzer takes over.
+//  Where every AI request goes. Best free model first:
+//    1. your own Cloudflare Worker (Workers AI, no key in the app),
+//    2. Apple's free on-device model (Foundation Models, Apple Intelligence),
+//    3. the built-in on-device rules, so nothing ever stops working.
 //
 
 import Foundation
@@ -57,12 +57,23 @@ private struct ChatRequest: Encodable {
     let messages: [ChatMessagePayload]
 }
 
+private struct ModelResponse {
+    let text: String
+    let source: AnalysisSource
+    let model: String?
+}
+
 enum AIEngine {
     static let baseURLKey = "ai.cloudURL"
     static let modelKey = "ai.model"
     static let useCloudKey = "ai.useCloud"
 
-    static let defaultModel = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    /// The Lumen Cloud Worker deployed on Cloudflare, used out of the box. A different URL can be set in Settings.
+    static let defaultCloudURL = "https://lumen-mail-ai.andrewcalabrese86.workers.dev/v1"
+
+    /// Gemma 4 26B on Workers AI: the strongest free model there that still leaves plenty of the daily 10,000 free
+    /// Neurons for a full day of email.
+    static let defaultModel = "@cf/google/gemma-4-26b-a4b-it"
 
     // MARK: - Configuration
 
@@ -73,7 +84,8 @@ enum AIEngine {
     }
 
     static func cloudURL() -> String {
-        UserDefaults.standard.string(forKey: baseURLKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let stored = UserDefaults.standard.string(forKey: baseURLKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return stored.isEmpty ? defaultCloudURL : stored
     }
 
     static func model() -> String {
@@ -112,6 +124,32 @@ enum AIEngine {
         hasBackend && isCloudEnabled
     }
 
+    static var isOnDeviceModelAvailable: Bool {
+        OnDeviceModel.isAvailable
+    }
+
+    static var hasAnyModel: Bool {
+        hasCloudAccess || isOnDeviceModelAvailable
+    }
+
+    static var engineKey: String {
+        if hasCloudAccess { return "cloud" }
+        if isOnDeviceModelAvailable { return "device" }
+        return "basic"
+    }
+
+    static var engineLabel: String {
+        if hasCloudAccess { return "Lumen Cloud" }
+        if isOnDeviceModelAvailable { return "Apple Intelligence" }
+        return "Basic on-device"
+    }
+
+    static var engineNote: String {
+        if hasCloudAccess { return "Using Lumen Cloud. Falls back on-device if needed." }
+        if isOnDeviceModelAvailable { return "Using Apple Intelligence on this iPhone. Works offline." }
+        return "Using the built-in on-device tools. Works offline."
+    }
+
     static func currentSettings() -> AIProviderSettings {
         AIProviderSettings(baseURL: cloudURL(), model: model())
     }
@@ -126,6 +164,50 @@ enum AIEngine {
     private static func userMessage(_ error: Error) -> String {
         if let providerError = error as? AIProviderError { return providerError.message }
         return error.localizedDescription
+    }
+
+    // MARK: - Choosing a model
+
+    /// Runs the best available free model: Lumen Cloud first, then Apple Intelligence on the iPhone.
+    private static func complete(
+        system: String,
+        user: String,
+        compact: (system: String, user: String)? = nil,
+        settings: AIProviderSettings,
+        maxTokens: Int
+    ) async throws -> ModelResponse {
+        var lastError: Error?
+
+        if settings.isConfigured {
+            do {
+                let text = try await callProvider(
+                    settings: settings,
+                    messages: [
+                        ChatMessagePayload(role: "system", content: system),
+                        ChatMessagePayload(role: "user", content: user)
+                    ]
+                )
+                return ModelResponse(text: text, source: .model, model: settings.model)
+            } catch {
+                lastError = error
+            }
+        }
+
+        if OnDeviceModel.isAvailable {
+            do {
+                let prompt = compact ?? (system: system, user: user)
+                let text = try await OnDeviceModel.complete(
+                    system: prompt.system,
+                    user: prompt.user,
+                    maxTokens: maxTokens
+                )
+                return ModelResponse(text: text, source: .deviceModel, model: nil)
+            } catch {
+                if lastError == nil { lastError = error }
+            }
+        }
+
+        throw lastError ?? AIProviderError("No AI model is available right now.")
     }
 
     // MARK: - Cloud transport
@@ -227,7 +309,7 @@ enum AIEngine {
                 return object
             }
         }
-        throw AIProviderError("The AI provider returned an unexpected format.")
+        throw AIProviderError("The AI returned an unexpected format.")
     }
 
     // MARK: - Thread analysis
@@ -243,20 +325,29 @@ enum AIEngine {
 
     static func enrichThread(_ thread: EmailThread, me: Person, settings: AIProviderSettings) async -> ThreadAnalysis {
         let local = Analyzer.analyzeThread(thread, me: me)
-        guard settings.isConfigured else { return local }
+        guard settings.isConfigured || OnDeviceModel.isAvailable else { return local }
         do {
-            let text = try await callProvider(
+            let cloudContext = buildThreadContext(thread: thread, me: me, compact: false)
+            let deviceContext = buildThreadContext(thread: thread, me: me, compact: true)
+            let reply = try await complete(
+                system: enrichSystem,
+                user: cloudContext,
+                compact: (enrichSystem, deviceContext),
                 settings: settings,
-                messages: [
-                    ChatMessagePayload(role: "system", content: enrichSystem),
-                    ChatMessagePayload(role: "user", content: buildThreadContext(thread: thread, me: me))
-                ]
+                maxTokens: 620
             )
-            let raw = try parseJSONObject(text)
-            return normalizeEnrichment(raw, local: local, thread: thread, me: me, model: settings.model)
+            let raw = try parseJSONObject(reply.text)
+            return normalizeEnrichment(
+                raw,
+                local: local,
+                thread: thread,
+                me: me,
+                source: reply.source,
+                model: reply.model
+            )
         } catch {
             var fallback = local
-            fallback.warning = userMessage(error) + " Showing on-device analysis."
+            fallback.warning = userMessage(error) + " Showing the simple summary instead."
             return fallback
         }
     }
@@ -266,7 +357,8 @@ enum AIEngine {
         local: ThreadAnalysis,
         thread: EmailThread,
         me: Person,
-        model: String
+        source: AnalysisSource,
+        model: String?
     ) -> ThreadAnalysis {
         let message = Analyzer.latestMessage(thread)
         let fromMe = Analyzer.isFromMe(message, me: me)
@@ -329,7 +421,7 @@ enum AIEngine {
             actionItems: actionItems,
             deadline: deadline,
             smartReplies: smartReplies,
-            source: .model,
+            source: source,
             model: model,
             warning: nil
         )
@@ -377,28 +469,31 @@ enum AIEngine {
     ) async -> DraftResult {
         let localAnalysis = Analyzer.analyzeThread(thread, me: me)
         let localText = localAnalysis.smartReplies.first?.text ?? defaultReply(thread: thread, me: me)
-        guard settings.isConfigured else { return DraftResult(text: localText, warning: nil) }
-
-        let system = "You write email replies on behalf of \(me.name) <\(me.email)>. Write a short, calm, ready-to-send reply to the latest message in the thread. Use plain language, at most 80 words, with one clear next step if needed. Be warm, literal and grounded only in the thread. Include a brief greeting and sign-off. Return only the reply body, with no subject line and no markdown."
-        var user = buildThreadContext(thread: thread, me: me)
-        let trimmedNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmedNotes.isEmpty {
-            user += "\n\nRough notes from the mailbox owner to weave into the reply (do not copy them verbatim):\n" + String(trimmedNotes.prefix(1500))
+        guard settings.isConfigured || OnDeviceModel.isAvailable else {
+            return DraftResult(text: localText, warning: nil)
         }
 
+        let system = "You write email replies on behalf of \(me.name) <\(me.email)>. Write a short, calm, ready-to-send reply to the latest message in the thread. Use plain language, at most 80 words, with one clear next step if needed. Be warm, literal and grounded only in the thread. Include a brief greeting and sign-off. Return only the reply body, with no subject line and no markdown."
+        let trimmedNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let notesLine = trimmedNotes.isEmpty
+            ? ""
+            : "\n\nRough notes from the mailbox owner to weave into the reply (do not copy them verbatim):\n"
+        let user = buildThreadContext(thread: thread, me: me, compact: false) + notesLine + String(trimmedNotes.prefix(1500))
+        let compactUser = buildThreadContext(thread: thread, me: me, compact: true) + notesLine + String(trimmedNotes.prefix(600))
+
         do {
-            let text = try await callProvider(
+            let reply = try await complete(
+                system: system,
+                user: user,
+                compact: (system, compactUser),
                 settings: settings,
-                messages: [
-                    ChatMessagePayload(role: "system", content: system),
-                    ChatMessagePayload(role: "user", content: user)
-                ]
+                maxTokens: 280
             )
-            return DraftResult(text: text, warning: nil)
+            return DraftResult(text: reply.text, warning: nil)
         } catch {
             return DraftResult(
                 text: localText,
-                warning: userMessage(error) + " Using an on-device draft instead."
+                warning: userMessage(error) + " Using a simple draft instead."
             )
         }
     }
@@ -445,38 +540,45 @@ enum AIEngine {
     ) async -> DraftResult {
         let local = localDraftText(recipients: recipients, subject: subject, notes: notes, me: me)
         let localText = local.text
-        guard settings.isConfigured else { return DraftResult(text: localText, warning: nil) }
+        guard settings.isConfigured || OnDeviceModel.isAvailable else {
+            return DraftResult(text: localText, warning: nil)
+        }
 
         let cleanNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let recipientLine = recipients.map { "\($0.name) <\($0.email)>" }.joined(separator: ", ")
-        let notesLine: String
-        if cleanNotes.isEmpty {
-            notesLine = "Rough notes from the mailbox owner: none — write a short, natural message that fits the subject."
-        } else if cleanNotes.rxMatches(#"^(hi|hey|hello|dear)\b"#) {
-            notesLine = "Current draft from the mailbox owner (revise and polish it, keeping their intent, facts and commitments):\n\(String(cleanNotes.prefix(2500)))"
-        } else {
-            notesLine = "Rough notes from the mailbox owner:\n\(String(cleanNotes.prefix(2500)))"
+        let recipientText = recipientLine.isEmpty ? "not specified" : recipientLine
+        let subjectText = subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "not specified" : subject
+
+        func draftPrompt(notesLimit: Int) -> String {
+            let notesLine: String
+            if cleanNotes.isEmpty {
+                notesLine = "Rough notes from the mailbox owner: none — write a short, natural message that fits the subject."
+            } else if cleanNotes.rxMatches(#"^(hi|hey|hello|dear)\b"#) {
+                notesLine = "Current draft from the mailbox owner (revise and polish it, keeping their intent, facts and commitments):\n\(String(cleanNotes.prefix(notesLimit)))"
+            } else {
+                notesLine = "Rough notes from the mailbox owner:\n\(String(cleanNotes.prefix(notesLimit)))"
+            }
+            return [
+                "Recipients: \(recipientText)",
+                "Subject: \(subjectText)",
+                notesLine
+            ].joined(separator: "\n")
         }
-        let user = [
-            "Recipients: \(recipientLine.isEmpty ? "not specified" : recipientLine)",
-            "Subject: \(subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "not specified" : subject)",
-            notesLine
-        ].joined(separator: "\n")
 
         let system = "You write emails on behalf of \(me.name) <\(me.email)>. Write a short, calm, ready-to-send email body from the mailbox owner to the recipients. Follow the subject and the owner's rough notes or current draft when they are given. Use plain, literal language, at most 100 words, with a brief greeting and sign-off. Return only the email body, no subject line and no markdown."
 
         do {
-            let text = try await callProvider(
+            let reply = try await complete(
+                system: system,
+                user: draftPrompt(notesLimit: 2500),
+                compact: (system, draftPrompt(notesLimit: 800)),
                 settings: settings,
-                messages: [
-                    ChatMessagePayload(role: "system", content: system),
-                    ChatMessagePayload(role: "user", content: user)
-                ]
+                maxTokens: 280
             )
-            return DraftResult(text: text, warning: nil)
+            return DraftResult(text: reply.text, warning: nil)
         } catch {
             let fallbackNote = local.usedExistingDraft
-                ? " Kept your draft with an on-device polish."
+                ? " Kept your draft with a simple polish."
                 : " Using a simple draft instead."
             return DraftResult(
                 text: localText,
@@ -493,7 +595,7 @@ enum AIEngine {
     ) async -> DraftResult {
         let localText = Analyzer.localRewrite(text, tone: tone, signatureName: me.firstName)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard settings.isConfigured, !trimmed.isEmpty else {
+        guard (settings.isConfigured || OnDeviceModel.isAvailable), !trimmed.isEmpty else {
             return DraftResult(text: localText, warning: nil)
         }
 
@@ -502,21 +604,21 @@ enum AIEngine {
             .friendlier: "warmer and friendlier while staying professional and keeping every fact and commitment",
             .formal: "more formal and polished while keeping every fact and commitment"
         ]
-        let system = "You rewrite email drafts on behalf of \(me.name). Rewrite the email to be \(toneGuidance[tone] ?? "clearer and more polished"). Return only the rewritten email body, no commentary, no markdown and no subject line."
+        let system = "You rewrite email drafts on behalf of \(me.name). Rewrite the email to be \(toneGuidance[tone] ?? "clearer and more polished"). Use plain, calm language. Return only the rewritten email body, no commentary, no markdown and no subject line."
 
         do {
-            let result = try await callProvider(
+            let result = try await complete(
+                system: system,
+                user: trimmed,
+                compact: (system, String(trimmed.prefix(1800))),
                 settings: settings,
-                messages: [
-                    ChatMessagePayload(role: "system", content: system),
-                    ChatMessagePayload(role: "user", content: trimmed)
-                ]
+                maxTokens: 280
             )
-            return DraftResult(text: result, warning: nil)
+            return DraftResult(text: result.text, warning: nil)
         } catch {
             return DraftResult(
                 text: localText,
-                warning: userMessage(error) + " Using an on-device rewrite instead."
+                warning: userMessage(error) + " Using a simple rewrite instead."
             )
         }
     }
@@ -540,22 +642,27 @@ enum AIEngine {
         settings: AIProviderSettings
     ) async -> AssistantReply {
         let local = LocalAssistant.askLocally(question, threads: threads, me: me)
-        guard settings.isConfigured else {
+        guard settings.isConfigured || OnDeviceModel.isAvailable else {
             return AssistantReply(text: local, warning: nil, model: nil)
         }
+
+        let cloudSystem = askSystem + "\n\n" + buildInboxContext(threads: threads, me: me, compact: false)
+        let deviceSystem = askSystem + "\n\n" + buildInboxContext(threads: threads, me: me, compact: true)
+
         do {
-            let text = try await callProvider(
+            let reply = try await complete(
+                system: cloudSystem,
+                user: question,
+                compact: (deviceSystem, question),
                 settings: settings,
-                messages: [
-                    ChatMessagePayload(role: "system", content: askSystem + "\n\n" + buildInboxContext(threads: threads, me: me)),
-                    ChatMessagePayload(role: "user", content: question)
-                ]
+                maxTokens: 380
             )
-            return AssistantReply(text: text, warning: nil, model: settings.model)
+            let normalized = reply.text.rxReplace(#"(?m)^\s*[*•]\s+"#, with: "- ")
+            return AssistantReply(text: normalized, warning: nil, model: reply.model)
         } catch {
             return AssistantReply(
                 text: local,
-                warning: userMessage(error) + " Showing on-device analysis instead.",
+                warning: userMessage(error) + " Showing the simple on-device answer instead.",
                 model: nil
             )
         }
@@ -563,11 +670,13 @@ enum AIEngine {
 
     // MARK: - Context builders
 
-    private static func buildThreadContext(thread: EmailThread, me: Person) -> String {
+    private static func buildThreadContext(thread: EmailThread, me: Person, compact: Bool) -> String {
         let all = thread.messages
         let latest = Analyzer.latestMessage(thread)
+        let earlierLimit = compact ? 280 : 900
+        let bodyLimit = compact ? 2200 : 5000
         let earlier = all.dropLast().map { message in
-            "From: \(message.from.name) <\(message.from.email)>\n" + String(message.body.prefix(900))
+            "From: \(message.from.name) <\(message.from.email)>\n" + String(message.body.prefix(earlierLimit))
         }.joined(separator: "\n\n---\n\n")
         let recipients = latest.to.map { "\($0.name) <\($0.email)>" }.joined(separator: ", ")
         let attachments = latest.attachments.map(\.name).joined(separator: ", ")
@@ -585,12 +694,15 @@ enum AIEngine {
         lines.append("To: \(recipients)")
         lines.append("Date: \(latest.date.ISO8601Format())")
         lines.append("Attachments: \(attachments.isEmpty ? "none" : attachments)")
-        lines.append("Body:\n" + String(latest.body.prefix(5000)))
+        lines.append("Body:\n" + String(latest.body.prefix(bodyLimit)))
         return lines.joined(separator: "\n")
     }
 
-    private static func buildInboxContext(threads: [EmailThread], me: Person) -> String {
-        let entries: [[String: Any]] = LocalAssistant.inboxEntries(threads, me: me).prefix(12).map { entry in
+    private static func buildInboxContext(threads: [EmailThread], me: Person, compact: Bool) -> String {
+        let limit = compact ? 6 : 12
+        let bodyLimit = compact ? 280 : 900
+        let summaryLimit = compact ? 140 : 260
+        let entries: [[String: Any]] = LocalAssistant.inboxEntries(threads, me: me).prefix(limit).map { entry in
             let latest = entry.thread.latestMessage
             let analysis = entry.analysis
             return [
@@ -602,10 +714,10 @@ enum AIEngine {
                 "localPriority": analysis.priority.rawValue,
                 "category": analysis.category.rawValue,
                 "needsReply": analysis.needsReply,
-                "summary": analysis.summary,
+                "summary": MailText.trimTo(analysis.summary, max: summaryLimit),
                 "actionItems": analysis.actionItems,
                 "deadline": analysis.deadline ?? NSNull(),
-                "body": String(latest.body.prefix(900))
+                "body": String(latest.body.prefix(bodyLimit))
             ] as [String: Any]
         }
 

@@ -29,7 +29,7 @@ struct ThreadDetailView: View {
             String(thread.messages.count),
             thread.latestMessage.id,
             thread.folder.rawValue,
-            AIEngine.hasCloudAccess ? "cloud" : "local"
+            AIEngine.engineKey
         ].joined(separator: "|")
     }
 
@@ -182,7 +182,7 @@ struct ThreadDetailView: View {
                     ProgressView()
                         .controlSize(.mini)
                 } else {
-                    Text(analysis.source == .model ? "Lumen Cloud" : "On this iPhone")
+                    Text(analysisStatus(analysis))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -263,6 +263,14 @@ struct ThreadDetailView: View {
     private func deadlineHeadline(_ deadline: String) -> String {
         guard let first = deadline.first else { return deadline }
         return first.uppercased() + deadline.dropFirst()
+    }
+
+    private func analysisStatus(_ analysis: ThreadAnalysis) -> String {
+        switch analysis.source {
+        case .local: return "Simple on-device"
+        case .deviceModel: return "Apple Intelligence"
+        case .model: return "Lumen Cloud"
+        }
     }
 
     // MARK: - Messages

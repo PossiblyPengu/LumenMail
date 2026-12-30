@@ -18,17 +18,20 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 - **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.
 - **Ask Lumen** — three one-tap questions ("Catch me up", "What needs a reply?", "What can wait?") and plain-language inbox search.
 - **Local persistence** — the sample mailbox and every change are saved as JSON in Application Support.
-- **No keys required** — the app works offline on the on-device engine. Cloud AI is optional, keyless, and runs on your own Cloudflare Worker.
+- **No keys required** — real AI runs free: Apple Intelligence on the iPhone when available, and your own Cloudflare Worker (Workers AI) when connected. The built-in rules are the last fallback.
 
 ## How the AI works
 
-1. **On-device engine (default, free, offline)**
-   `LumenMail/AI/Analyzer.swift` and `LocalAssistant.swift` handle triage, summaries, action items, suggested replies, rewriting, and inbox questions. Every cloud feature falls back to this layer.
+Every AI feature asks the best available free model, in this order:
 
-2. **Lumen Cloud (optional, free, your Cloudflare backend)**
-   `backend/cloudflare/` is a Cloudflare Worker that uses the Workers AI binding (free daily allocation on the Workers Free plan) and exposes an OpenAI-compatible `POST /v1/chat/completions` endpoint. No provider API key lives in the app. Paste your deployed Worker URL into **Settings → Lumen Cloud** to turn it on. If the backend is unreachable, rate-limited, or out of free allocation, the app falls back on-device and tells you.
+1. **Lumen Cloud (Cloudflare Workers AI) — connected by default**
+   The app comes connected to the live Worker at `https://lumen-mail-ai.andrewcalabrese86.workers.dev/v1` (a different URL can be set in **Settings → Lumen Cloud → Connection details**). `backend/cloudflare/` holds its source: a Cloudflare Worker using the Workers AI binding (10,000 free Neurons per day on the Workers Free plan) with an OpenAI-compatible endpoint. The default model is `@cf/google/gemma-4-26b-a4b-it` (Gemma 4 26B), with `@cf/meta/llama-3.3-70b-instruct-fp8-fast` as a fallback if it is unavailable. Thinking is turned off for speed, so most answers take about 1–4 seconds. No provider key lives in the app.
 
-   Deployment options (GitHub Actions or Wrangler) are in [`backend/cloudflare/README.md`](backend/cloudflare/README.md). The default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`.
+2. **Apple Intelligence (free, on-device)**
+   When Lumen Cloud is not set up (or can't be reached), `LumenMail/AI/OnDeviceModel.swift` runs Apple's Foundation Models language model on the iPhone. It works offline, has no quota, and keeps mail on the device. It needs an Apple Intelligence–capable iPhone with Apple Intelligence turned on.
+
+3. **Built-in on-device tools (always works)**
+   `LumenMail/AI/Analyzer.swift` and `LocalAssistant.swift` still provide short summaries, suggested replies, rewriting, and inbox answers if no model is available. The thread's "In short" card names the engine that answered: Lumen Cloud, Apple Intelligence, or Simple on-device.
 
 ## Project layout
 

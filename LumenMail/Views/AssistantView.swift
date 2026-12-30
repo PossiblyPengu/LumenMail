@@ -134,9 +134,10 @@ struct AssistantView: View {
                 }
             }
 
-            Text("Works offline. No account needed.")
+            Text(AIEngine.engineNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

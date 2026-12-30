@@ -279,28 +279,37 @@ struct SettingsView: View {
         !normalizedURL.isEmpty && !isURLValid
     }
 
+    private var cloudIsActive: Bool {
+        useCloud && !normalizedURL.isEmpty && isURLValid
+    }
+
     private var cloudStatusLabel: String {
-        if !useCloud { return "Off" }
-        if normalizedURL.isEmpty { return "On-device" }
-        return isURLValid ? "Connected" : "Check URL"
+        if useCloud && !normalizedURL.isEmpty {
+            return isURLValid ? "Connected" : "Check URL"
+        }
+        return AIEngine.isOnDeviceModelAvailable ? "Apple Intelligence" : "Basic"
     }
 
     private var cloudStatusTint: Color {
-        if !useCloud || normalizedURL.isEmpty { return .secondary }
-        return isURLValid ? Theme.accent : Theme.clay
+        if useCloud && !normalizedURL.isEmpty && !isURLValid { return Theme.clay }
+        return cloudIsActive ? Theme.accent : .secondary
     }
 
     private var cloudNote: String {
         if !useCloud {
-            return "Cloud AI is off. Everything stays on this iPhone."
+            return AIEngine.isOnDeviceModelAvailable
+                ? "Cloud is off. Using Apple Intelligence on this iPhone."
+                : "Cloud is off. Using the built-in on-device tools."
         }
         if normalizedURL.isEmpty {
-            return "On-device only. Add your Cloudflare Worker URL under Connection details to use cloud AI."
+            return AIEngine.isOnDeviceModelAvailable
+                ? "Using Apple Intelligence on this iPhone. Add a Cloudflare URL for cloud answers."
+                : "Using the built-in on-device tools. Add a Cloudflare URL for cloud answers."
         }
         if !isURLValid {
             return "Check the backend URL. It should start with https://."
         }
-        return "Connected. If the backend is unavailable, Lumen falls back on-device."
+        return "Connected. Falls back on-device if the backend is unavailable."
     }
 
     private func reload() {

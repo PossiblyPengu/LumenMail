@@ -5,12 +5,15 @@
  * binding, so no provider API key ever reaches the iPhone app. The endpoint is
  * OpenAI-compatible: POST /v1/chat/completions (or /chat/completions).
  *
- * Free plan: Workers AI includes a daily free allocation of Neurons. If the
- * backend is slow, unreachable or over its limit, the app falls back to its
- * on-device intelligence.
+ * Free plan: Workers AI includes 10,000 free Neurons a day. The default model
+ * is Gemma 4 26B (@cf/google/gemma-4-26b-a4b-it), with Llama 3.3 70B as a
+ * fallback. If the backend is slow, unreachable or over its limit, the app
+ * falls back to Apple Intelligence on the iPhone, then its built-in tools.
  */
 
-const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const DEFAULT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+// Used only when the default model is unavailable; it is a reliable, if more expensive, fallback.
+const FALLBACK_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const ALLOWED_ROLES = new Set(["system", "user", "assistant"]);
 const MAX_MESSAGES = 24;
 const MAX_MESSAGE_CHARS = 12000;
@@ -72,40 +75,50 @@ export default {
     const requestedModel =
       body && typeof body.model === "string" ? body.model.trim() : "";
     const model = requestedModel.startsWith("@cf/") ? requestedModel : defaultModel;
-
-    try {
-      const result = await env.AI.run(model, {
-        messages,
-        max_tokens: MAX_TOKENS,
-      });
-      const text = extractText(result);
-      if (!text) {
-        return json({ error: { message: "Workers AI returned an empty response." } }, 502);
-      }
-
-      return json(
-        {
-          id: "chatcmpl-lumen",
-          object: "chat.completion",
-          created: Math.floor(Date.now() / 1000),
-          model,
-          choices: [
-            {
-              index: 0,
-              message: { role: "assistant", content: text },
-              finish_reason: "stop",
-            },
-          ],
-        },
-        200
-      );
-    } catch (error) {
-      const message =
-        error && typeof error.message === "string"
-          ? error.message
-          : "Workers AI request failed.";
-      return json({ error: { message } }, 502);
+    const models = [model];
+    if (model === defaultModel && FALLBACK_MODEL && FALLBACK_MODEL !== defaultModel) {
+      models.push(FALLBACK_MODEL);
     }
+
+    let lastError = "Workers AI request failed.";
+    for (const candidate of models) {
+      try {
+        const input = { messages, max_tokens: MAX_TOKENS };
+        // Gemma 4 can think before answering; these short, calm tasks do not need it, and skipping it is much faster.
+        if (candidate.includes("gemma-4")) {
+          input.chat_template_kwargs = { enable_thinking: false };
+        }
+        const result = await env.AI.run(candidate, input);
+        const text = extractText(result);
+        if (!text) {
+          lastError = "Workers AI returned an empty response.";
+          continue;
+        }
+
+        return json(
+          {
+            id: "chatcmpl-lumen",
+            object: "chat.completion",
+            created: Math.floor(Date.now() / 1000),
+            model: candidate,
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: text },
+                finish_reason: "stop",
+              },
+            ],
+          },
+          200
+        );
+      } catch (error) {
+        if (error && typeof error.message === "string") {
+          lastError = error.message;
+        }
+      }
+    }
+
+    return json({ error: { message: lastError } }, 502);
   },
 };
 

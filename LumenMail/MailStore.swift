@@ -363,7 +363,7 @@ final class MailStore: ObservableObject {
         guard remoteAnalyses[threadID] == nil, !enrichingThreadIDs.contains(threadID) else { return }
 
         let settings = AIEngine.currentSettings()
-        guard settings.isConfigured else { return }
+        guard settings.isConfigured || AIEngine.isOnDeviceModelAvailable else { return }
 
         setEnriching(threadID, true)
         defer { setEnriching(threadID, false) }
