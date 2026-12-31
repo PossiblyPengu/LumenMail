@@ -25,6 +25,9 @@ struct AddAccountView: View {
     @State private var outgoingSecurity: MailSecurity = .startTLS
     @State private var errorMessage: String?
     @State private var isWorking = false
+    @State private var oauthWorking: MailProvider?
+
+    private var isBusy: Bool { isWorking || oauthWorking != nil }
 
     var body: some View {
         NavigationStack {
@@ -36,6 +39,7 @@ struct AddAccountView: View {
                             WarningBanner(text: errorMessage)
                         }
 
+                        oauthCard
                         providerCard
                         signInCard
                         if provider == .custom {
@@ -56,10 +60,10 @@ struct AddAccountView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                        .disabled(isWorking)
+                        .disabled(isBusy)
                 }
             }
-            .interactiveDismissDisabled(isWorking)
+            .interactiveDismissDisabled(isBusy)
             .onAppear(perform: applyPreset)
             .onChange(of: provider) { _, _ in
                 errorMessage = nil
@@ -69,6 +73,65 @@ struct AddAccountView: View {
     }
 
     // MARK: - Cards
+
+    private var oauthCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("One-tap sign in")
+                .font(.headline)
+
+            Text("Sign in with Google or Microsoft in the system browser. No app password needed.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            oauthButton(for: .gmail, title: "Continue with Google")
+            oauthButton(for: .outlook, title: "Continue with Microsoft")
+
+            Text("Or use an app password below.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
+        }
+        .settingsCard()
+    }
+
+    private func oauthButton(for option: MailProvider, title: String) -> some View {
+        let working = oauthWorking == option
+        return Button {
+            connectWithOAuth(option)
+        } label: {
+            HStack(spacing: 10) {
+                if working {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Theme.accent)
+                } else {
+                    Image(systemName: option.icon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                Text(working ? "Opening \(option.title)…" : title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                if !working {
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Theme.accent.opacity(0.22), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+        .opacity(isBusy && !working ? 0.6 : 1)
+    }
 
     private var providerCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -82,7 +145,7 @@ struct AddAccountView: View {
             }
             .pickerStyle(.menu)
             .tint(Theme.accent)
-            .disabled(isWorking)
+            .disabled(isBusy)
 
             Text("Lumen Mail uses your mail server directly. Nothing goes through another service.")
                 .font(.footnote)
@@ -101,7 +164,7 @@ struct AddAccountView: View {
             TextField("Optional, shown on sent mail", text: $name)
                 .textContentType(.name)
                 .accountFieldStyle()
-                .disabled(isWorking)
+                .disabled(isBusy)
 
             fieldLabel("EMAIL ADDRESS")
             TextField("name@example.com", text: $email)
@@ -110,7 +173,7 @@ struct AddAccountView: View {
                 .autocorrectionDisabled()
                 .textContentType(.emailAddress)
                 .accountFieldStyle()
-                .disabled(isWorking)
+                .disabled(isBusy)
 
             if provider == .custom {
                 fieldLabel("USERNAME")
@@ -118,14 +181,14 @@ struct AddAccountView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accountFieldStyle()
-                    .disabled(isWorking)
+                    .disabled(isBusy)
             }
 
             fieldLabel("PASSWORD")
             SecureField("App password or mail password", text: $password)
                 .textContentType(.password)
                 .accountFieldStyle()
-                .disabled(isWorking)
+                .disabled(isBusy)
 
             Text(provider.passwordHint)
                 .font(.footnote)
@@ -156,12 +219,12 @@ struct AddAccountView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accountFieldStyle()
-                .disabled(isWorking)
+                .disabled(isBusy)
             HStack(spacing: 10) {
                 TextField("993", text: $incomingPort)
                     .keyboardType(.numberPad)
                     .accountFieldStyle(width: 92)
-                    .disabled(isWorking)
+                    .disabled(isBusy)
                 Picker("Incoming security", selection: $incomingSecurity) {
                     ForEach(MailSecurity.allCases) { option in
                         Text(option.title).tag(option)
@@ -169,7 +232,7 @@ struct AddAccountView: View {
                 }
                 .pickerStyle(.menu)
                 .tint(Theme.accent)
-                .disabled(isWorking)
+                .disabled(isBusy)
                 Spacer(minLength: 0)
             }
 
@@ -183,12 +246,12 @@ struct AddAccountView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accountFieldStyle()
-                .disabled(isWorking)
+                .disabled(isBusy)
             HStack(spacing: 10) {
                 TextField("587", text: $outgoingPort)
                     .keyboardType(.numberPad)
                     .accountFieldStyle(width: 92)
-                    .disabled(isWorking)
+                    .disabled(isBusy)
                 Picker("Outgoing security", selection: $outgoingSecurity) {
                     ForEach(MailSecurity.allCases) { option in
                         Text(option.title).tag(option)
@@ -196,7 +259,7 @@ struct AddAccountView: View {
                 }
                 .pickerStyle(.menu)
                 .tint(Theme.accent)
-                .disabled(isWorking)
+                .disabled(isBusy)
                 Spacer(minLength: 0)
             }
         }
@@ -248,8 +311,8 @@ struct AddAccountView: View {
             .background(Theme.forest, in: Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(isWorking)
-        .opacity(isWorking ? 0.85 : 1)
+        .disabled(isBusy)
+        .opacity(isBusy ? 0.85 : 1)
     }
 
     // MARK: - Helpers
@@ -283,6 +346,7 @@ struct AddAccountView: View {
     }
 
     private func connect() {
+        guard !isBusy else { return }
         errorMessage = nil
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPassword = password
@@ -335,6 +399,37 @@ struct AddAccountView: View {
                 dismiss()
             } catch {
                 isWorking = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func connectWithOAuth(_ option: MailProvider) {
+        guard !isBusy else { return }
+        guard let incoming = option.incomingPreset, let outgoing = option.outgoingPreset else { return }
+        errorMessage = nil
+        oauthWorking = option
+        Task { @MainActor in
+            do {
+                let tokens = try await OAuthSignInService.signIn(provider: option)
+                _ = try await store.connectAccount(
+                    provider: option,
+                    name: tokens.displayName ?? "",
+                    email: tokens.email,
+                    username: tokens.email,
+                    password: "",
+                    incoming: incoming,
+                    outgoing: outgoing,
+                    oauthTokens: tokens
+                )
+                oauthWorking = nil
+                dismiss()
+            } catch let error as OAuthError {
+                oauthWorking = nil
+                if case .cancelled = error { return }
+                errorMessage = error.localizedDescription
+            } catch {
+                oauthWorking = nil
                 errorMessage = error.localizedDescription
             }
         }

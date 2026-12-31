@@ -328,4 +328,49 @@ struct LumenMailTests {
         #expect(SnoozeSchedule.nextWeek(from: now) > now)
         #expect(SnoozeSchedule.followUp(from: now) > now)
     }
+
+    @Test func accountsKeepPasswordLoginAndTrackOAuthSignIn() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacy = """
+        {"id":"legacy","provider":"gmail","name":"Alex","email":"alex@gmail.com","username":"alex@gmail.com","incoming":{"host":"imap.gmail.com","port":993,"security":"tls"},"outgoing":{"host":"smtp.gmail.com","port":465,"security":"tls"},"createdAt":"2025-01-01T00:00:00Z"}
+        """
+        let decodedLegacy = try decoder.decode(MailAccount.self, from: Data(legacy.utf8))
+        #expect(decodedLegacy.authMethod == nil)
+        #expect(!decodedLegacy.usesOAuth)
+
+        let oauthAccount = MailAccount(
+            id: "oauth-1",
+            provider: .outlook,
+            name: "Alex",
+            email: "alex@outlook.com",
+            username: "alex@outlook.com",
+            incoming: MailProvider.outlook.incomingPreset!,
+            outgoing: MailProvider.outlook.outgoingPreset!,
+            createdAt: Date(),
+            lastSyncedAt: nil,
+            folderMailboxes: nil,
+            authMethod: .oauth
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let roundTrip = try decoder.decode(MailAccount.self, from: try encoder.encode(oauthAccount))
+        #expect(roundTrip.usesOAuth)
+        #expect(roundTrip.provider == .outlook)
+
+        let tokens = OAuthTokenSet(
+            accessToken: "access",
+            refreshToken: "refresh",
+            expiresAt: Date(timeIntervalSince1970: 1_800_000_000),
+            email: "alex@outlook.com",
+            displayName: "Alex",
+            provider: MailProvider.outlook.rawValue
+        )
+        let tokenData = try encoder.encode(tokens)
+        let decodedTokens = try decoder.decode(OAuthTokenSet.self, from: tokenData)
+        #expect(decodedTokens.accessToken == "access")
+        #expect(decodedTokens.refreshToken == "refresh")
+        #expect(decodedTokens.email == "alex@outlook.com")
+        #expect(decodedTokens.provider == MailProvider.outlook.rawValue)
+    }
 }

@@ -108,14 +108,16 @@ final class SMTPClient {
     private let settings: MailServerSettings
     private let username: String
     private let password: String
+    private let oauthAccessToken: String?
     private let connection = MailConnection()
     private var capabilities: Set<String> = []
     private var isOpen = false
 
-    init(settings: MailServerSettings, username: String, password: String) {
+    init(settings: MailServerSettings, username: String, password: String, oauthAccessToken: String? = nil) {
         self.settings = settings
         self.username = username
         self.password = password
+        self.oauthAccessToken = oauthAccessToken
     }
 
     deinit {
@@ -200,6 +202,10 @@ final class SMTPClient {
     }
 
     private func authenticate() throws {
+        if let oauthAccessToken, !oauthAccessToken.isEmpty {
+            try authenticateXOAUTH2(oauthAccessToken)
+            return
+        }
         do {
             let hasPlain = capabilities.contains("PLAIN") || capabilities.contains("AUTH PLAIN")
             let hasLogin = capabilities.contains("LOGIN") || capabilities.contains("AUTH LOGIN")
@@ -222,6 +228,22 @@ final class SMTPClient {
             }
             throw error
         }
+    }
+
+    private func authenticateXOAUTH2(_ token: String) throws {
+        let payload = "user=\(username)\u{01}auth=Bearer \(token)\u{01}\u{01}"
+        let encoded = Data(payload.utf8).base64EncodedString()
+        try connection.write("AUTH XOAUTH2 \(encoded)\r\n")
+        let reply = try readReply()
+        let code = replyCode(reply)
+        if code == 235 { return }
+        if code == 334 {
+            try connection.write("\r\n")
+            let finalReply = try readReply()
+            if replyCode(finalReply) == 235 { return }
+            throw mapError(finalReply, fallback: "Sign-in failed. Add the account again.")
+        }
+        throw mapError(reply, fallback: "Sign-in failed. Add the account again.")
     }
 
     private func login() throws {

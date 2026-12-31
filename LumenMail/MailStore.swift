@@ -130,7 +130,8 @@ final class MailStore: ObservableObject {
         username: String,
         password: String,
         incoming: MailServerSettings,
-        outgoing: MailServerSettings
+        outgoing: MailServerSettings,
+        oauthTokens: OAuthTokenSet? = nil
     ) async throws -> MailAccount {
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -145,14 +146,21 @@ final class MailStore: ObservableObject {
             outgoing: outgoing,
             createdAt: Date(),
             lastSyncedAt: nil,
-            folderMailboxes: nil
+            folderMailboxes: nil,
+            authMethod: oauthTokens == nil ? .password : .oauth
         )
 
+        let verifyPassword = oauthTokens == nil ? password : ""
+        let verifyToken = oauthTokens?.accessToken
         try await Task.detached(priority: .userInitiated) {
-            try MailSyncService.verify(account: account, password: password)
+            try MailSyncService.verify(account: account, password: verifyPassword, accessToken: verifyToken)
         }.value
 
-        try AccountCredentials.save(password, for: account.id)
+        if let oauthTokens {
+            try AccountCredentials.saveOAuthTokens(oauthTokens, for: account.id)
+        } else {
+            try AccountCredentials.save(password, for: account.id)
+        }
 
         accounts.append(account)
         activeAccountID = account.id
@@ -167,6 +175,18 @@ final class MailStore: ObservableObject {
 
         await syncActiveAccount()
         return account
+    }
+
+    @MainActor
+    private func mailCredentials(for account: MailAccount) async throws -> (password: String, accessToken: String?) {
+        if account.usesOAuth {
+            let accessToken = try await OAuthSignInService.validAccessToken(for: account)
+            return ("", accessToken)
+        }
+        guard let password = AccountCredentials.password(for: account.id) else {
+            throw MailServiceError.message("The password for this account is missing. Add the account again.")
+        }
+        return (password, nil)
     }
 
     func removeAccount(_ id: String) {
@@ -220,10 +240,13 @@ final class MailStore: ObservableObject {
     func syncActiveAccount() async {
         guard let account = activeAccount else { return }
         guard !isSyncing else { return }
-        guard let password = AccountCredentials.password(for: account.id) else {
+        let credentials: (password: String, accessToken: String?)
+        do {
+            credentials = try await mailCredentials(for: account)
+        } catch {
             updateStatus(account.id) { status in
                 status.isSyncing = false
-                status.note = "Password missing. Add the account again."
+                status.note = error.localizedDescription
             }
             return
         }
@@ -234,7 +257,12 @@ final class MailStore: ObservableObject {
 
         let result: Result<SyncOutcome, Error> = await Task.detached(priority: .utility) {
             Result {
-                try MailSyncService.sync(account: account, password: password, pendingOps: ops)
+                try MailSyncService.sync(
+                    account: account,
+                    password: credentials.password,
+                    pendingOps: ops,
+                    accessToken: credentials.accessToken
+                )
             }
         }.value
 
@@ -363,16 +391,31 @@ final class MailStore: ObservableObject {
         guard let account = activeAccount else { return }
         guard !isSyncing, !isPushingPending else { return }
         let ops = pendingOps(for: account.id)
-        guard !ops.isEmpty, let password = AccountCredentials.password(for: account.id) else { return }
+        guard !ops.isEmpty else { return }
 
         isPushingPending = true
         Task { @MainActor [weak self] in
+            guard let self else { return }
+            let credentials: (password: String, accessToken: String?)
+            do {
+                credentials = try await self.mailCredentials(for: account)
+            } catch {
+                self.isPushingPending = false
+                self.updateStatus(account.id) { status in
+                    status.note = error.localizedDescription
+                }
+                return
+            }
             let result: Result<Void, Error> = await Task.detached(priority: .utility) {
                 Result {
-                    try MailSyncService.pushPendingOps(account: account, password: password, ops: ops)
+                    try MailSyncService.pushPendingOps(
+                        account: account,
+                        password: credentials.password,
+                        ops: ops,
+                        accessToken: credentials.accessToken
+                    )
                 }
             }.value
-            guard let self else { return }
             self.isPushingPending = false
             switch result {
             case .success:
@@ -1141,8 +1184,11 @@ final class MailStore: ObservableObject {
         let cleanSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !recipients.isEmpty else { return "Add at least one valid recipient." }
         guard !cleanBody.isEmpty else { return "Write a message before sending." }
-        guard let password = AccountCredentials.password(for: account.id) else {
-            return "The password for this account is missing. Add the account again."
+        let credentials: (password: String, accessToken: String?)
+        do {
+            credentials = try await mailCredentials(for: account)
+        } catch {
+            return error.localizedDescription
         }
 
         var outgoingSubject = cleanSubject
@@ -1188,7 +1234,12 @@ final class MailStore: ObservableObject {
 
         let result: Result<SendOutcome, Error> = await Task.detached(priority: .userInitiated) {
             Result {
-                try MailSyncService.send(account: account, password: password, mail: outgoing)
+                try MailSyncService.send(
+                    account: account,
+                    password: credentials.password,
+                    mail: outgoing,
+                    accessToken: credentials.accessToken
+                )
             }
         }.value
 

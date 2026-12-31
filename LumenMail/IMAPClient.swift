@@ -39,6 +39,7 @@ final class IMAPClient {
     private let settings: MailServerSettings
     private let username: String
     private let password: String
+    private let accessToken: String?
     private let connection = MailConnection()
     private var tagNumber = 0
     private var selectedMailbox: String?
@@ -52,10 +53,11 @@ final class IMAPClient {
         var literal: Data?
     }
 
-    init(settings: MailServerSettings, username: String, password: String) {
+    init(settings: MailServerSettings, username: String, password: String, accessToken: String? = nil) {
         self.settings = settings
         self.username = username
         self.password = password
+        self.accessToken = accessToken
     }
 
     deinit {
@@ -109,10 +111,38 @@ final class IMAPClient {
 
     func login() throws {
         if !isPreauthenticated {
-            let records = try command("LOGIN \(quoted(username)) \(quoted(password))")
-            try checkOK(records, tag: lastTag, context: .login)
+            if let accessToken, !accessToken.isEmpty {
+                try authenticateXOAUTH2(accessToken)
+            } else {
+                let records = try command("LOGIN \(quoted(username)) \(quoted(password))")
+                try checkOK(records, tag: lastTag, context: .login)
+            }
         }
         try refreshCapabilities()
+    }
+
+    private func authenticateXOAUTH2(_ token: String) throws {
+        let payload = "user=\(username)\u{01}auth=Bearer \(token)\u{01}\u{01}"
+        let encoded = Data(payload.utf8).base64EncodedString()
+        let tag = nextTag()
+        try connection.write("\(tag) AUTHENTICATE XOAUTH2 \(encoded)\r\n")
+        var records: [Record] = []
+        while true {
+            let line = try connection.readLine()
+            if line.hasPrefix("+") {
+                try connection.write("\r\n")
+                continue
+            }
+            if line.hasPrefix(tag + " ") {
+                records.append(Record(text: line, literal: nil))
+                break
+            }
+            records.append(Record(text: line, literal: nil))
+            if records.count > 200 {
+                throw MailServiceError.server("The mail server took too long to answer.")
+            }
+        }
+        try checkOK(records, tag: tag, context: .login)
     }
 
     func refreshCapabilities() throws {

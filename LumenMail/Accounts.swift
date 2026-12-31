@@ -121,6 +121,11 @@ enum MailProvider: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum MailAuthMethod: String, Codable, Sendable {
+    case password
+    case oauth
+}
+
 struct MailAccount: Codable, Hashable, Identifiable, Sendable {
     static let demoID = "demo"
 
@@ -134,8 +139,10 @@ struct MailAccount: Codable, Hashable, Identifiable, Sendable {
     var createdAt: Date
     var lastSyncedAt: Date?
     var folderMailboxes: [String: String]?
+    var authMethod: MailAuthMethod? = nil
 
     var isDemo: Bool { id == Self.demoID }
+    var usesOAuth: Bool { authMethod == .oauth }
 
     var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

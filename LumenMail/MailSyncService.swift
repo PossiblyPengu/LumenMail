@@ -37,18 +37,18 @@ struct SendOutcome: Sendable {
 enum MailSyncService {
     // MARK: - Account verification
 
-    static func verify(account: MailAccount, password: String) throws {
-        let imap = IMAPClient(settings: account.incoming, username: account.username, password: password)
+    static func verify(account: MailAccount, password: String, accessToken: String? = nil) throws {
+        let imap = IMAPClient(settings: account.incoming, username: account.username, password: password, accessToken: accessToken)
         try imap.verify()
 
-        let smtp = SMTPClient(settings: account.outgoing, username: account.username, password: password)
+        let smtp = SMTPClient(settings: account.outgoing, username: account.username, password: password, oauthAccessToken: accessToken)
         try smtp.verify()
     }
 
     // MARK: - Sync
 
-    static func sync(account: MailAccount, password: String, pendingOps: [PendingRemoteOp]) throws -> SyncOutcome {
-        let client = IMAPClient(settings: account.incoming, username: account.username, password: password)
+    static func sync(account: MailAccount, password: String, pendingOps: [PendingRemoteOp], accessToken: String? = nil) throws -> SyncOutcome {
+        let client = IMAPClient(settings: account.incoming, username: account.username, password: password, accessToken: accessToken)
         try client.open()
         try client.login()
         var map = try client.folderMap()
@@ -128,9 +128,9 @@ enum MailSyncService {
         return SyncOutcome(threads: serverThreads, folderMailboxes: folderMap, syncedAt: Date())
     }
 
-    static func pushPendingOps(account: MailAccount, password: String, ops: [PendingRemoteOp]) throws {
+    static func pushPendingOps(account: MailAccount, password: String, ops: [PendingRemoteOp], accessToken: String? = nil) throws {
         guard !ops.isEmpty else { return }
-        let client = IMAPClient(settings: account.incoming, username: account.username, password: password)
+        let client = IMAPClient(settings: account.incoming, username: account.username, password: password, accessToken: accessToken)
         try client.open()
         try client.login()
         var map = try client.folderMap()
@@ -214,19 +214,19 @@ enum MailSyncService {
 
     // MARK: - Sending
 
-    static func send(account: MailAccount, password: String, mail: OutgoingMail) throws -> SendOutcome {
+    static func send(account: MailAccount, password: String, mail: OutgoingMail, accessToken: String? = nil) throws -> SendOutcome {
         let raw = SMTPMessageBuilder.build(mail)
         let recipients = (mail.recipients + mail.cc)
             .map { $0.email.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
-        let smtp = SMTPClient(settings: account.outgoing, username: account.username, password: password)
+        let smtp = SMTPClient(settings: account.outgoing, username: account.username, password: password, oauthAccessToken: accessToken)
         try smtp.send(raw: raw, from: account.email, recipients: recipients)
 
         var appended = false
         var note: String?
         do {
-            let imap = IMAPClient(settings: account.incoming, username: account.username, password: password)
+            let imap = IMAPClient(settings: account.incoming, username: account.username, password: password, accessToken: accessToken)
             try imap.open()
             try imap.login()
             let map = try imap.folderMap()
