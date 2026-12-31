@@ -1,0 +1,218 @@
+{
+  "name": "Lumen Mail",
+  "identifier": "io.github.possiblypengu.lumenmail.source",
+  "subtitle": "Every push to main is a release",
+  "description": "Every push to main builds Lumen Mail and publishes it here, newest first.",
+  "iconURL": "https://raw.githubusercontent.com/PossiblyPengu/LumenMail/main/LumenMail/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "tintColor": "0E4A38",
+  "website": "https://github.com/PossiblyPengu/LumenMail",
+  "apps": [
+    {
+      "name": "Lumen Mail",
+      "bundleIdentifier": "io.github.possiblypengu.lumenmail",
+      "developerName": "PossiblyPengu",
+      "subtitle": "Calm email for ADHD and autism",
+      "localizedDescription": "A calm email app for people with ADHD and autism. Lumen summarizes each message in plain words, shows one next step, and keeps the rest out of the way. Simple, quiet, and easy to digest.",
+      "iconURL": "https://raw.githubusercontent.com/PossiblyPengu/LumenMail/main/LumenMail/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "0E4A38",
+      "category": "productivity",
+      "version": "1.0.20",
+      "versionDate": "2026-12-31T20:21:00Z",
+      "versionDescription": "Lumen Mail 1.0.20 \u00b7 4788562\n- Render HTML emails as readable text\n- Use the corrected Google OAuth client ID\n- Use the dedicated Lumen Mail Google OAuth client",
+      "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/ios-latest/LumenMail.ipa",
+      "size": 3468423,
+      "versions": [
+        {
+          "version": "1.0.20",
+          "buildVersion": "20",
+          "date": "2026-12-31T20:21:00Z",
+          "localizedDescription": "Lumen Mail 1.0.20 \u00b7 4788562\n- Render HTML emails as readable text\n- Use the corrected Google OAuth client ID\n- Use the dedicated Lumen Mail Google OAuth client",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.20/LumenMail.ipa",
+          "size": 3468423,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.19",
+          "buildVersion": "19",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.19 \u00b7 ea11a62\n- Use the corrected Google OAuth client ID\n- Use the dedicated Lumen Mail Google OAuth client\n- Fix loading the OAuth client IDs on device",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.19/LumenMail.ipa",
+          "size": 3464772,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.18",
+          "buildVersion": "18",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.18 \u00b7 8642d53\n- Use the dedicated Lumen Mail Google OAuth client\n- Fix loading the OAuth client IDs on device\n- Start the app empty without an account",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.18/LumenMail.ipa",
+          "size": 3464774,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.17",
+          "buildVersion": "17",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.17 \u00b7 51a8f8a\n- Fix loading the OAuth client IDs on device\n- Start the app empty without an account\n- Overhaul the design language",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.17/LumenMail.ipa",
+          "size": 3464774,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.16",
+          "buildVersion": "16",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.16 \u00b7 102dbca\n- Start the app empty without an account\n- Overhaul the design language\n- Add voice compose",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.16/LumenMail.ipa",
+          "size": 3463428,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.15",
+          "buildVersion": "15",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.15 \u00b7 d29f305\n- Overhaul the design language\n- Add voice compose\n- Add Google and Outlook sign-in",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.15/LumenMail.ipa",
+          "size": 3470909,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.14",
+          "buildVersion": "14",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.14 \u00b7 4e5a4f4\n- Add voice compose\n- Add Google and Outlook sign-in\n- Add sender cleanup and unsubscribe",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.14/LumenMail.ipa",
+          "size": 3447235,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.13",
+          "buildVersion": "13",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.13 \u00b7 a0e7677\n- Add Google and Outlook sign-in\n- Add sender cleanup and unsubscribe\n- Add snooze and gentle reminders",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.13/LumenMail.ipa",
+          "size": 3406222,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.12",
+          "buildVersion": "12",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.12 \u00b7 46fa14c\n- Add sender cleanup and unsubscribe\n- Add snooze and gentle reminders\n- Add one-email focus mode",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.12/LumenMail.ipa",
+          "size": 3332111,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "1.0.11",
+          "buildVersion": "11",
+          "date": "2026-12-31T12:00:00Z",
+          "localizedDescription": "Lumen Mail 1.0.11 \u00b7 b5d8575\n- Add snooze and gentle reminders\n- Add one-email focus mode\n- Keep summary details and show full emails",
+          "downloadURL": "https://github.com/PossiblyPengu/LumenMail/releases/download/v1.0.11/LumenMail.ipa",
+          "size": 3297917,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "Lumen Mail uses the microphone to turn your voice into message text.",
+          "NSSpeechRecognitionUsageDescription": "Lumen Mail uses speech recognition to write your message as you speak."
+        }
+      }
+    }
+  ],
+  "news": [
+    {
+      "title": "Lumen Mail 1.0.20",
+      "identifier": "release-20",
+      "caption": "Lumen Mail 1.0.20 \u00b7 4788562",
+      "date": "2026-12-31T20:21:00Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.19",
+      "identifier": "release-19",
+      "caption": "Lumen Mail 1.0.19 \u00b7 ea11a62",
+      "date": "2026-12-31T20:02:34Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.18",
+      "identifier": "release-18",
+      "caption": "Lumen Mail 1.0.18 \u00b7 8642d53",
+      "date": "2026-12-31T19:40:26Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.17",
+      "identifier": "release-17",
+      "caption": "Lumen Mail 1.0.17 \u00b7 51a8f8a",
+      "date": "2026-12-31T18:44:12Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.16",
+      "identifier": "release-16",
+      "caption": "Lumen Mail 1.0.16 \u00b7 102dbca",
+      "date": "2026-12-31T18:09:09Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.15",
+      "identifier": "release-15",
+      "caption": "Lumen Mail 1.0.15 \u00b7 d29f305",
+      "date": "2026-12-31T15:07:57Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.14",
+      "identifier": "release-14",
+      "caption": "Lumen Mail 1.0.14 \u00b7 4e5a4f4",
+      "date": "2026-12-31T13:56:26Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.13",
+      "identifier": "release-13",
+      "caption": "Lumen Mail 1.0.13 \u00b7 a0e7677",
+      "date": "2026-12-31T13:46:02Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.12",
+      "identifier": "release-12",
+      "caption": "Lumen Mail 1.0.12 \u00b7 46fa14c",
+      "date": "2026-12-31T13:19:38Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    },
+    {
+      "title": "Lumen Mail 1.0.11",
+      "identifier": "release-11",
+      "caption": "Lumen Mail 1.0.11 \u00b7 b5d8575",
+      "date": "2026-12-31T12:34:26Z",
+      "notify": false,
+      "url": "https://github.com/PossiblyPengu/LumenMail/releases",
+      "appID": "io.github.possiblypengu.lumenmail"
+    }
+  ],
+  "sourceURL": "https://raw.githubusercontent.com/PossiblyPengu/LumenMail/flarestore/apps.json"
+}
