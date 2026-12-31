@@ -42,6 +42,25 @@ class ApiKeyManager {
         }
         return "LumenMail"
     }
+
+    // The project name the encryption used is not always the bundle's last
+    // path component (case, spacing, and the full bundle id are all seen in
+    // the wild), so every stored key is tried against each candidate.
+    private var projectNameCandidates: [String] {
+        var names: [String] = []
+        if let bundleId = Bundle.main.bundleIdentifier {
+            let components = bundleId.components(separatedBy: ".")
+            if let last = components.last, !last.isEmpty {
+                names.append(last)
+                names.append(last.prefix(1).uppercased() + last.dropFirst())
+                names.append(last.prefix(1).lowercased() + last.dropFirst())
+            }
+            names.append(bundleId)
+        }
+        names.append(contentsOf: ["LumenMail", "Lumen Mail", "lumenmail", "LUMENMAIL"])
+        var seen = Set<String>()
+        return names.filter { seen.insert($0).inserted }
+    }
     
     // MARK: - Public Methods
     
@@ -141,14 +160,23 @@ class ApiKeyManager {
             print("ApiKeyManager: Encrypted string length: \(encryptedString.count)")
             print("ApiKeyManager: Decrypting key '\(key)'...")
             
-            guard let decryptedValue = decryptValue(encryptedString, projectName: projectName) else {
+            guard let decryptedValue = decryptValue(encryptedString, candidates: projectNameCandidates) else {
                 print("ApiKeyManager: Failed to decrypt key '\(key)'")
                 continue
             }
-            
-            print("ApiKeyManager: Successfully decrypted key '\(key)', length: \(decryptedValue.count)")
-            
-            if save(key: key, value: decryptedValue) {
+
+            // Values pasted from formatted text can carry stray bullets or
+            // whitespace; store the clean value only.
+            let cleaned = decryptedValue
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "•*·‣◦-–"))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else {
+                print("ApiKeyManager: Key '\(key)' decrypted to an empty value")
+                continue
+            }
+
+            if save(key: key, value: cleaned) {
                 print("ApiKeyManager: Successfully stored key '\(key)' in Keychain")
                 successCount += 1
             } else {
@@ -205,36 +233,40 @@ class ApiKeyManager {
     /// Decrypts an encrypted API key value
     /// - Parameters:
     ///   - encryptedValue: Base64-encoded encrypted string
-    ///   - projectName: Project name used to derive decryption key
+    ///   - candidates: Project names used to derive the decryption key
     /// - Returns: Decrypted API key value, or nil if decryption fails
-    private func decryptValue(_ encryptedValue: String, projectName: String) -> String? {
+    private func decryptValue(_ encryptedValue: String, candidates: [String]) -> String? {
         // Decode from base64
         guard let encryptedData = Data(base64Encoded: encryptedValue) else {
             print("ApiKeyManager: Failed to decode base64 for value")
             return nil
         }
-        
+
         print("ApiKeyManager: Decoded base64, data size: \(encryptedData.count) bytes")
-        
-        // Derive decryption key from project name
-        let decryptionKey = deriveKey(from: projectName)
-        
+
         // Create sealed box from combined data (nonce + ciphertext + tag)
         guard let sealedBox = try? AES.GCM.SealedBox(combined: encryptedData) else {
             print("ApiKeyManager: Failed to create sealed box from encrypted data")
             return nil
         }
-        
-        // Decrypt
-        do {
-            let decryptedData = try AES.GCM.open(sealedBox, using: decryptionKey)
-            let decryptedString = String(data: decryptedData, encoding: .utf8)
-            print("ApiKeyManager: Decryption successful, decrypted length: \(decryptedString?.count ?? 0)")
-            return decryptedString
-        } catch {
-            print("ApiKeyManager: Decryption error: \(error.localizedDescription)")
-            return nil
+
+        for name in candidates {
+            let decryptionKey = deriveKey(from: name)
+            do {
+                let decryptedData = try AES.GCM.open(sealedBox, using: decryptionKey)
+                guard let decryptedString = String(data: decryptedData, encoding: .utf8) else {
+                    continue
+                }
+                print("ApiKeyManager: Decryption successful with project name '\(name)', length: \(decryptedString.count)")
+                return decryptedString
+            } catch {
+                // Try the next candidate project name.
+                continue
+            }
         }
+
+        print("ApiKeyManager: Decryption error: no candidate project name matched")
+        return nil
     }
     
     /// Derives a symmetric key from project name using SHA256
