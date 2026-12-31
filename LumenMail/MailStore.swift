@@ -17,6 +17,9 @@ final class MailStore: ObservableObject {
     @Published private(set) var accounts: [MailAccount] = []
     @Published private(set) var activeAccountID: String = MailAccount.demoID
     @Published private(set) var syncStatuses: [String: AccountSyncStatus] = [:]
+    @Published private(set) var unsubscribedSenderEmails: [String] = []
+
+    static let unsubscribedSendersKey = "mail.unsubscribedSenders"
 
     var me: Person {
         if let account = activeAccount {
@@ -40,6 +43,7 @@ final class MailStore: ObservableObject {
     init(fileURL: URL? = nil) {
         self.fileURL = fileURL ?? MailStore.defaultFileURL()
         self.accountsFileURL = self.fileURL.deletingLastPathComponent().appendingPathComponent("accounts.json")
+        unsubscribedSenderEmails = UserDefaults.standard.stringArray(forKey: Self.unsubscribedSendersKey) ?? []
         loadAccountsState()
         loadThreads(for: activeAccountID)
         processDueReminders()
@@ -514,7 +518,7 @@ final class MailStore: ObservableObject {
     // MARK: - Queries
 
     var inboxUnreadCount: Int {
-        threads.filter { $0.folder == .inbox && $0.unread }.count
+        threads.filter { $0.folder == .inbox && $0.unread && !isUnsubscribed($0) }.count
     }
 
     func unreadCount(in folder: MailFolder) -> Int {
@@ -534,6 +538,10 @@ final class MailStore: ObservableObject {
 
     func threads(in folder: MailFolder) -> [EmailThread] {
         switch folder {
+        case .inbox:
+            return threads
+                .filter { $0.folder == .inbox && !isUnsubscribed($0) }
+                .sorted { $0.lastActivity > $1.lastActivity }
         case .starred:
             return threads
                 .filter { $0.starred && $0.folder != .trash }
@@ -543,6 +551,78 @@ final class MailStore: ObservableObject {
                 .filter { $0.folder == folder }
                 .sorted { $0.lastActivity > $1.lastActivity }
         }
+    }
+
+    // MARK: - Sender cleanup
+
+    private func isUnsubscribed(_ thread: EmailThread) -> Bool {
+        let email = thread.counterpart(me: me).email.lowercased()
+        return unsubscribedSenderEmails.contains(email)
+    }
+
+    private var inboxThreadsBySender: [String: [EmailThread]] {
+        var groups: [String: [EmailThread]] = [:]
+        for thread in threads where thread.folder == .inbox {
+            let person = thread.counterpart(me: me)
+            let key = person.email.lowercased()
+            guard !key.isEmpty, key != me.email.lowercased() else { continue }
+            groups[key, default: []].append(thread)
+        }
+        return groups
+    }
+
+    var senderCleanupItems: [SenderCleanupItem] {
+        let groups = inboxThreadsBySender
+        var items: [SenderCleanupItem] = []
+        for (email, list) in groups where !unsubscribedSenderEmails.contains(email) {
+            let name = list.compactMap { thread -> String? in
+                let person = thread.counterpart(me: me)
+                return person.name.isEmpty ? nil : person.name
+            }.first ?? Person.from(email: email).name
+            let unread = list.filter { $0.unread }.count
+            let canWait = list.filter { thread in
+                !thread.unread && !(analysis(for: thread).needsYou)
+            }.count
+            guard unread > 0 || canWait > 0 else { continue }
+            items.append(SenderCleanupItem(name: name, email: email, unreadCount: unread, canWaitCount: canWait))
+        }
+        return Array(items.sorted { first, second in
+            let left = first.unreadCount + first.canWaitCount
+            let right = second.unreadCount + second.canWaitCount
+            if left != right { return left > right }
+            if first.unreadCount != second.unreadCount { return first.unreadCount > second.unreadCount }
+            return first.name.localizedCaseInsensitiveCompare(second.name) == .orderedAscending
+        }.prefix(5))
+    }
+
+    var unsubscribedCleanupItems: [SenderCleanupItem] {
+        let groups = inboxThreadsBySender
+        return unsubscribedSenderEmails.map { email in
+            let list = groups[email] ?? []
+            let name = list.compactMap { thread -> String? in
+                let person = thread.counterpart(me: me)
+                return person.name.isEmpty ? nil : person.name
+            }.first ?? Person.from(email: email).name
+            return SenderCleanupItem(name: name, email: email, unreadCount: 0, canWaitCount: 0)
+        }
+    }
+
+    func unsubscribeSender(_ email: String) {
+        let key = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty, !unsubscribedSenderEmails.contains(key) else { return }
+        unsubscribedSenderEmails.append(key)
+        saveUnsubscribedSenders()
+    }
+
+    func resubscribeSender(_ email: String) {
+        let key = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard unsubscribedSenderEmails.contains(key) else { return }
+        unsubscribedSenderEmails.removeAll { $0 == key }
+        saveUnsubscribedSenders()
+    }
+
+    private func saveUnsubscribedSenders() {
+        UserDefaults.standard.set(unsubscribedSenderEmails, forKey: Self.unsubscribedSendersKey)
     }
 
     func analysis(for thread: EmailThread) -> ThreadAnalysis {

@@ -321,3 +321,23 @@ enum RewriteTone: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+struct SenderCleanupItem: Identifiable, Hashable, Sendable {
+    let name: String
+    let email: String
+    let unreadCount: Int
+    let canWaitCount: Int
+
+    var id: String { email }
+
+    var detail: String {
+        var parts: [String] = []
+        if unreadCount > 0 {
+            parts.append("\(unreadCount) unread")
+        }
+        if canWaitCount > 0 {
+            parts.append("\(canWaitCount) can wait")
+        }
+        return parts.joined(separator: " · ")
+    }
+}

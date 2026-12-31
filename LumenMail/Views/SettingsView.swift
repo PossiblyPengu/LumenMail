@@ -28,6 +28,7 @@ struct SettingsView: View {
                         accountCard
                         displayCard
                         remindersCard
+                        cleanupCard
                         cloudCard
                         mailboxCard
                         footer
@@ -216,6 +217,97 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .settingsCard()
+    }
+
+    private var cleanupCard: some View {
+        let senders = store.senderCleanupItems
+        let unsubscribed = store.unsubscribedCleanupItems
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "tray.2")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Sender cleanup")
+                    .font(.headline)
+                Spacer()
+            }
+
+            if senders.isEmpty && unsubscribed.isEmpty {
+                Text("Nothing to clean up right now.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if senders.isEmpty {
+                Text("Unsubscribed senders stay hidden from your inbox.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Senders with unread or skipped mail.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(spacing: 10) {
+                    ForEach(senders) { sender in
+                        HStack(spacing: 10) {
+                            AvatarView(person: Person(name: sender.name, email: sender.email), size: 30)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(sender.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(sender.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            Button("Unsubscribe") {
+                                store.unsubscribeSender(sender.email)
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Theme.accent.opacity(0.10), in: Capsule())
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            if !unsubscribed.isEmpty {
+                Divider()
+                Text("Unsubscribed")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                VStack(spacing: 10) {
+                    ForEach(unsubscribed) { sender in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(sender.name)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text("Hidden from Inbox")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            Button("Show again") {
+                                store.resubscribeSender(sender.email)
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .buttonStyle(.plain)
+                            .padding(.vertical, 6)
+                        }
+                    }
+                }
+            }
         }
         .settingsCard()
     }

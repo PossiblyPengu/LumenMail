@@ -285,6 +285,31 @@ struct LumenMailTests {
         #expect(store.thread(by: "t-launch")?.snoozedUntil == nil)
     }
 
+    @Test func senderCleanupHidesUnsubscribedMail() {
+        let key = MailStore.unsubscribedSendersKey
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lumenmail-cleanup-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = MailStore(fileURL: fileURL)
+        let sender = "daily@therundown.ai"
+        #expect(store.threads(in: .inbox).contains { $0.counterpart(me: store.me).email == sender })
+        #expect(store.senderCleanupItems.contains { $0.email == sender })
+
+        store.unsubscribeSender(sender)
+        #expect(!store.threads(in: .inbox).contains { $0.counterpart(me: store.me).email == sender })
+        #expect(store.unsubscribedCleanupItems.contains { $0.email == sender })
+
+        let reloaded = MailStore(fileURL: fileURL)
+        #expect(!reloaded.threads(in: .inbox).contains { $0.counterpart(me: reloaded.me).email == sender })
+
+        reloaded.resubscribeSender(sender)
+        #expect(reloaded.threads(in: .inbox).contains { $0.counterpart(me: reloaded.me).email == sender })
+    }
+
     @Test func followUpReminderIsOptionalAndClearsOnReply() {
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("lumenmail-followup-\(UUID().uuidString).json")
