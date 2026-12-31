@@ -185,7 +185,7 @@ enum Analyzer {
             if !isQuestionTask && !isImperative && trimmed.count > 100 { continue }
 
             if isQuestionTask || isRequest || isImperative {
-                items.append(trimTo(trimmed, max: 128))
+                items.append(trimTo(trimmed, max: 180))
             }
         }
         return Array(items.prefix(3))
@@ -209,7 +209,7 @@ enum Analyzer {
             return subject.isEmpty ? "No content to summarize." : subject
         }
         let joined = sentences.joined(separator: " ")
-        if joined.count <= 110 { return trimTo(joined, max: 160) }
+        if joined.count <= 420 { return joined }
 
         let ranked = sentences.enumerated()
             .map { (sentence: $0.element, index: $0.offset, score: scoreSentence($0.element)) }
@@ -217,8 +217,8 @@ enum Analyzer {
                 if first.score != second.score { return first.score > second.score }
                 return first.index < second.index
             }
-        let picked = ranked.prefix(2).sorted { $0.index < $1.index }
-        return trimTo(picked.map(\.sentence).joined(separator: " "), max: 160)
+        let picked = ranked.prefix(4).sorted { $0.index < $1.index }
+        return trimTo(picked.map(\.sentence).joined(separator: " "), max: 420)
     }
 
     // MARK: - Suggested replies
@@ -369,8 +369,16 @@ enum Analyzer {
         let actionItems = isNewsletter || fromMe ? [] : extractActionItems(sentences)
         let summary: String
         if actionItems.count >= 2 {
-            // Two clear asks make the shortest, most useful summary.
-            summary = trimTo(actionItems.prefix(2).joined(separator: " "), max: 160)
+            // Lead with the concrete asks, then keep one line of context.
+            let asks = actionItems.prefix(3).joined(separator: " ")
+            let context = sentences.first { sentence in
+                let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count >= 40 else { return false }
+                if asks.lowercased().contains(String(trimmed.prefix(40)).lowercased()) { return false }
+                return scoreSentence(trimmed) >= 4
+            }
+            let combined = context.map { asks + " " + $0 } ?? asks
+            summary = trimTo(combined, max: 420)
         } else {
             summary = summarizeSentences(sentences, subject: subject)
         }

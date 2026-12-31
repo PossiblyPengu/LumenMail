@@ -108,15 +108,17 @@ struct LumenMailTests {
         #expect(store.thread(by: draftID)?.folder == .sent)
     }
 
-    @Test func summariesStayShortAndLeadWithTheAsks() {
+    @Test func summariesKeepDetailsAndLeadWithTheAsks() {
         let threads = SeedData.threads()
         let launch = threads.first { $0.id == "t-launch" }!
         let analysis = Analyzer.analyzeThread(launch, me: me)
         #expect(analysis.summary.hasPrefix("Approve the homepage"))
-        #expect(analysis.summary.count <= 160)
+        #expect(analysis.summary.count > 160)
+        #expect(analysis.summary.count <= 420)
+        #expect(analysis.summary.contains("webinar"))
         for thread in threads where thread.folder == .inbox {
             let summary = Analyzer.analyzeThread(thread, me: me).summary
-            #expect(summary.count <= 160)
+            #expect(summary.count <= 420)
         }
     }
 

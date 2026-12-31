@@ -5,15 +5,15 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 ## Design
 
 - **One thing at a time.** The inbox starts with a single email and one button. The rest waits below.
-- **Short and literal.** Summaries are one or two short sentences. Copy says exactly what is happening and what to do.
+- **Plain and literal.** Summaries keep the key facts and asks in a few clear sentences. Copy says exactly what is happening and what to do.
 - **Quiet by default.** Soft sage and warm paper colors, small avatars, no red badges, no counts on the tab bar, and no pressure language.
-- **Details on request.** "Can wait" is folded away, full emails open with one tap, and connection settings sit behind a disclosure.
+- **Details on request.** "Can wait" is folded away, the full email is shown, and connection settings sit behind a disclosure.
 - **Works offline.** The same calm tools work with no network and no account.
 
 ## What is in this basis
 
 - **Calm inbox** — one "Start here" email, up to three more that need a reply, and a folded "Can wait" section.
-- **In short** — each incoming email gets a short summary, one next step, a deadline when there is one, and three quick replies. The full email opens with one tap.
+- **In short** — each incoming email gets a detailed summary that keeps the key facts and asks, one next step, a deadline when there is one, and three quick replies. The full email is always shown, with the summary in a pop-up at the bottom next to "What does this mean?".
 - **What does this mean?** — one tap in an email explains the sender's likely intent and tone in two or three short sentences, points out any indirect ask or social cue, and says clearly whether a reply is expected.
 - **Threads and folders** — Inbox, Starred, Sent, Drafts, Archive, and Trash, with search, swipe actions, and a simple detail view.
 - **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.

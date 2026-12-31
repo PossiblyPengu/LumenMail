@@ -356,7 +356,7 @@ private struct StartHereCard: View {
                     Spacer(minLength: 0)
                 }
 
-                Text(MailText.trimTo(analysis.summary, max: 150))
+                Text(analysis.summary)
                     .font(.subheadline)
                     .lineSpacing(3)
                     .foregroundStyle(.primary)

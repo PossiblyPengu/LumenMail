@@ -338,7 +338,7 @@ enum AIEngine {
         "You are Lumen, a calm email assistant for people with ADHD and autism.",
         "Analyze the latest message in the thread for the mailbox owner.",
         "Return ONLY a valid JSON object, with no markdown fences, using exactly these keys:",
-        "{\"summary\": string (one or two very short sentences, plain text, max 28 words), \"actionItems\": string[] (max 3 short imperative tasks, empty if none), \"needsReply\": boolean, \"priority\": \"high\"|\"medium\"|\"low\", \"category\": \"action\"|\"meeting\"|\"fyi\"|\"newsletter\", \"deadline\": string|null (short, e.g. \"by Friday\" or null), \"smartReplies\": [{\"label\": string, \"text\": string}]}",
+        "{\"summary\": string (2 to 4 complete sentences in plain text, up to 90 words, keeping the key details: who is asking, what they want, dates, times, amounts, names, and deadlines; do not compress it to one sentence), \"actionItems\": string[] (max 3 short imperative tasks, empty if none), \"needsReply\": boolean, \"priority\": \"high\"|\"medium\"|\"low\", \"category\": \"action\"|\"meeting\"|\"fyi\"|\"newsletter\", \"deadline\": string|null (short, e.g. \"by Friday\" or null), \"smartReplies\": [{\"label\": string, \"text\": string}]}",
         "smartReplies must contain 3 ready-to-send replies in the voice of the mailbox owner, each short and plain with a brief greeting and sign-off, or an empty array when the message is a newsletter, FYI, or sent by the owner.",
         "Use calm, literal, plain language. No pressure, no guilt, no exclamation marks. Be specific and grounded only in the email. Never invent facts, dates or commitments. If the email says no action is needed but still asks for something, surface the real ask."
     ].joined(separator: "\n")
@@ -354,7 +354,7 @@ enum AIEngine {
                 user: cloudContext,
                 compact: (enrichSystem, deviceContext),
                 settings: settings,
-                maxTokens: 620
+                maxTokens: 800
             )
             let raw = try parseJSONObject(reply.text)
             return normalizeEnrichment(
@@ -437,7 +437,7 @@ enum AIEngine {
             category: category,
             needsReply: needsReply,
             needsYou: !fromMe && needsReply && category != .newsletter,
-            summary: MailText.trimTo(summary, max: 220),
+            summary: MailText.trimTo(summary, max: 700),
             actionItems: actionItems,
             deadline: deadline,
             smartReplies: smartReplies,
@@ -801,7 +801,7 @@ enum AIEngine {
     private static func buildInboxContext(threads: [EmailThread], me: Person, compact: Bool) -> String {
         let limit = compact ? 6 : 12
         let bodyLimit = compact ? 280 : 900
-        let summaryLimit = compact ? 140 : 260
+        let summaryLimit = compact ? 320 : 650
         let entries: [[String: Any]] = LocalAssistant.inboxEntries(threads, me: me).prefix(limit).map { entry in
             let latest = entry.thread.latestMessage
             let analysis = entry.analysis

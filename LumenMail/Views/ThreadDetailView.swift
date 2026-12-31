@@ -2,8 +2,8 @@
 //  ThreadDetailView.swift
 //  LumenMail
 //
-//  One email at a time: a short version and one next step first, the full
-//  message behind a single tap, and one clear action at the bottom.
+//  One email at a time: the full message is shown, with a calm summary
+//  pop-up at the bottom and one clear action.
 //
 
 import SwiftUI
@@ -16,7 +16,6 @@ struct ThreadDetailView: View {
 
     @State private var composeConfig: ComposeConfig?
     @State private var showDeleteConfirm = false
-    @State private var messagesExpanded = false
     @State private var meaning: MeaningResult?
     @State private var showMeaning = false
     @State private var isLoadingMeaning = false
@@ -80,12 +79,6 @@ struct ThreadDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header(thread)
-
-                if showsInsight(thread) {
-                    insightCard(thread)
-                    meaningSection(thread)
-                }
-
                 messageSection(thread)
             }
             .padding(.horizontal, 16)
@@ -94,7 +87,11 @@ struct ThreadDetailView: View {
         }
         .background(Theme.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomBar(thread)
+            if showsInsight(thread) {
+                bottomSummaryPanel(thread)
+            } else {
+                bottomBar(thread)
+            }
         }
     }
 
@@ -167,9 +164,9 @@ struct ThreadDetailView: View {
         return isInboxOrArchive && thread.latestMessage.from.id != store.me.id
     }
 
-    // MARK: - Short version
+    // MARK: - Bottom summary pop-up
 
-    private func insightCard(_ thread: EmailThread) -> some View {
+    private func bottomSummaryPanel(_ thread: EmailThread) -> some View {
         let analysis = store.analysis(for: thread)
         let isEnriching = store.isEnriching(thread.id)
 
@@ -192,7 +189,7 @@ struct ThreadDetailView: View {
                 }
             }
 
-            Text(MailText.trimTo(analysis.summary, max: 170))
+            Text(analysis.summary)
                 .font(.subheadline)
                 .lineSpacing(3)
                 .foregroundStyle(.primary)
@@ -209,7 +206,6 @@ struct ThreadDetailView: View {
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, 2)
             } else {
                 Text(analysis.category == .newsletter ? "Just reading. No reply needed." : "No reply needed.")
                     .font(.footnote)
@@ -227,41 +223,113 @@ struct ThreadDetailView: View {
             }
 
             if !analysis.smartReplies.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Quick replies")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(analysis.smartReplies) { reply in
-                                Button {
-                                    composeConfig = ComposeConfig.reply(thread: thread, me: store.me, body: reply.text)
-                                } label: {
-                                    Text(reply.label)
-                                        .font(.caption.weight(.semibold))
-                                        .lineLimit(1)
-                                        .foregroundStyle(Theme.accent)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 9)
-                                        .background(Theme.card, in: Capsule())
-                                        .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Reply: \(reply.label)")
-                            }
-                        }
-                        .padding(.vertical, 1)
-                    }
+                quickReplies(thread: thread, replies: analysis.smartReplies)
+            }
+
+            if showMeaning {
+                meaningResult
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    meaningButton(thread, fullWidth: false)
+                    replyButton(thread, fullWidth: false)
+                }
+                VStack(spacing: 8) {
+                    meaningButton(thread, fullWidth: true)
+                    replyButton(thread, fullWidth: true)
                 }
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Theme.aiStroke, lineWidth: 1)
         )
+        .shadow(color: Color.black.opacity(0.08), radius: 14, x: 0, y: 4)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func quickReplies(thread: EmailThread, replies: [SmartReply]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Quick replies")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(replies) { reply in
+                        Button {
+                            composeConfig = ComposeConfig.reply(thread: thread, me: store.me, body: reply.text)
+                        } label: {
+                            Text(reply.label)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(Theme.card, in: Capsule())
+                                .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Reply: \(reply.label)")
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+        }
+    }
+
+    private func meaningButton(_ thread: EmailThread, fullWidth: Bool) -> some View {
+        Button {
+            toggleMeaning(thread)
+        } label: {
+            HStack(spacing: 6) {
+                if isLoadingMeaning {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "questionmark.bubble")
+                        .font(.footnote.weight(.semibold))
+                }
+                Text("What does this mean?")
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("What does this mean?")
+    }
+
+    private func replyButton(_ thread: EmailThread, fullWidth: Bool) -> some View {
+        Button {
+            composeConfig = ComposeConfig.reply(thread: thread, me: store.me)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .font(.footnote.weight(.semibold))
+                Text("Reply")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(Theme.cream)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background(Theme.forest, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func deadlineHeadline(_ deadline: String) -> String {
@@ -279,71 +347,39 @@ struct ThreadDetailView: View {
 
     // MARK: - What does this mean?
 
-    private func meaningSection(_ thread: EmailThread) -> some View {
+    @ViewBuilder
+    private var meaningResult: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                toggleMeaning(thread)
-            } label: {
+            if let meaning {
+                Text(meaning.text)
+                    .font(.footnote)
+                    .lineSpacing(3)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if let warning = meaning.warning {
+                    WarningBanner(text: warning)
+                }
+                Text(meaning.source.label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
                 HStack(spacing: 8) {
-                    Image(systemName: "questionmark.bubble")
-                        .font(.footnote.weight(.semibold))
-                    Text("What does this mean?")
-                        .font(.footnote.weight(.semibold))
-                    Spacer(minLength: 4)
-                    if isLoadingMeaning {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else {
-                        Image(systemName: showMeaning ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.semibold))
-                    }
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Reading the tone…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.cardStroke, lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("What does this mean?")
-
-            if showMeaning {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let meaning {
-                        Text(meaning.text)
-                            .font(.footnote)
-                            .lineSpacing(3)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                        if let warning = meaning.warning {
-                            WarningBanner(text: warning)
-                        }
-                        Text(meaning.source.label)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Reading the tone…")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.aiStroke, lineWidth: 1)
-                )
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Theme.aiStroke, lineWidth: 1)
+        )
     }
 
     private func toggleMeaning(_ thread: EmailThread) {
@@ -352,11 +388,11 @@ struct ThreadDetailView: View {
             return
         }
         showMeaning = true
+        let targetID = thread.id
         guard meaning == nil, !isLoadingMeaning else { return }
         isLoadingMeaning = true
         let settings = AIEngine.currentSettings()
         let me = store.me
-        let targetID = thread.id
         Task { @MainActor in
             let result = await AIEngine.explainEmail(thread: thread, me: me, settings: settings)
             guard self.threadID == targetID else { return }
@@ -369,43 +405,9 @@ struct ThreadDetailView: View {
 
     @ViewBuilder
     private func messageSection(_ thread: EmailThread) -> some View {
-        let latest = thread.latestMessage
-        let canCollapse = latest.from.id != store.me.id && thread.messages.count == 1 && latest.body.count > 180
-
-        if canCollapse {
-            VStack(spacing: 12) {
-                Button {
-                    Calm.animate { messagesExpanded.toggle() }
-                } label: {
-                    HStack {
-                        Text(messagesExpanded ? "Hide full email" : "Read full email")
-                            .font(.footnote.weight(.semibold))
-                        Spacer()
-                        Image(systemName: messagesExpanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Theme.cardStroke, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-
-                if messagesExpanded {
-                    ForEach(thread.messages) { message in
-                        messageCard(message)
-                    }
-                }
-            }
-        } else {
-            VStack(spacing: 12) {
-                ForEach(thread.messages) { message in
-                    messageCard(message)
-                }
+        VStack(spacing: 12) {
+            ForEach(thread.messages) { message in
+                messageCard(message)
             }
         }
     }
