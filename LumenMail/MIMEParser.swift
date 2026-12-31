@@ -49,13 +49,18 @@ enum MIMEParser {
         let references = parseMessageIDs(headers["references"])
 
         let content = extractContent(block.body, headers: headers, isRoot: true)
-        let text: String
+        var text: String
         if let plain = content.plain, !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             text = plain
         } else if let html = content.html, !html.isEmpty {
             text = htmlToText(html)
         } else {
             text = ""
+        }
+        // Some senders put full HTML documents inside a text/plain part. If
+        // what arrived reads like a web page, render it as readable text too.
+        if looksLikeHTML(text) {
+            text = htmlToText(text)
         }
 
         return ParsedEmail(
@@ -377,23 +382,83 @@ enum MIMEParser {
         return output
     }
 
+    private static func looksLikeHTML(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        if lowered.contains("<!doctype html") || lowered.contains("<html") || lowered.contains("<head>") {
+            return true
+        }
+        // At least two different block markers and a few occurrences overall,
+        // so ordinary prose that mentions a tag or two is left alone.
+        let markers = ["<div", "<table", "<p>", "<p ", "<span", "<br", "<a href"]
+        let distinct = markers.filter { lowered.contains($0) }.count
+        let total = markers.reduce(0) { $0 + lowered.components(separatedBy: $1).count - 1 }
+        return distinct >= 2 && total >= 4
+    }
+
     private static func htmlToText(_ html: String) -> String {
         var text = html
-        text = text.replacingOccurrences(of: "(?is)<(script|style)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
+        // Comments and everything that is not meant to be read.
+        text = text.replacingOccurrences(of: "(?s)<!--.*?-->", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?is)<head[^>]*>.*?</head>", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?is)<(script|style|noscript|svg|title)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
+        // Line structure: breaks, block ends, list items, table cells.
         text = text.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\n", options: .regularExpression)
-        text = text.replacingOccurrences(of: "(?i)</(p|div|tr|li|h[1-6])>", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)</(p|div|tr|li|h[1-6]|blockquote|pre|table|section|article|header|footer)>", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)<li[^>]*>", with: "• ", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)</t[dh]>|<wbr\\s*/?>", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "(?s)<[^>]+>", with: "", options: .regularExpression)
+        text = decodeHTMLEntities(text)
+        return text
+    }
+
+    private static func decodeHTMLEntities(_ input: String) -> String {
+        var text = input
+        // Numeric (decimal and hex) character references first.
+        text = decodeNumericEntities(text, pattern: "&#(\\d+);", radix: 10)
+        text = decodeNumericEntities(text, pattern: "(?i)&#x([0-9a-f]+);", radix: 16)
         let entities: [(String, String)] = [
             ("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"),
-            ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&mdash;", "—"),
-            ("&ndash;", "–"), ("&hellip;", "…"), ("&rsquo;", "’"), ("&lsquo;", "‘"),
-            ("&ldquo;", "“"), ("&rdquo;", "”")
+            ("&quot;", "\""), ("&apos;", "'"), ("&copy;", "©"), ("&reg;", "®"),
+            ("&trade;", "™"), ("&mdash;", "—"), ("&ndash;", "–"), ("&hellip;", "…"),
+            ("&rsquo;", "’"), ("&lsquo;", "‘"), ("&ldquo;", "“"), ("&rdquo;", "”"),
+            ("&bull;", "•"), ("&middot;", "·"), ("&laquo;", "«"), ("&raquo;", "»"),
+            ("&deg;", "°"), ("&plusmn;", "±"), ("&times;", "×"), ("&divide;", "÷"),
+            ("&sect;", "§"), ("&para;", "¶"), ("&pound;", "£"), ("&euro;", "€"),
+            ("&yen;", "¥"), ("&cent;", "¢"), ("&eacute;", "é"), ("&egrave;", "è"),
+            ("&agrave;", "à"), ("&ccedil;", "ç"), ("&uuml;", "ü"), ("&ouml;", "ö"),
+            ("&auml;", "ä"), ("&szlig;", "ß"), ("&ntilde;", "ñ")
         ]
         for (entity, replacement) in entities {
             text = text.replacingOccurrences(of: entity, with: replacement)
         }
-        text = text.replacingOccurrences(of: "&#(\\d+);", with: "", options: .regularExpression)
+        // Any unknown entity: drop the marker but keep the reading flow intact.
+        text = text.replacingOccurrences(of: "&[A-Za-z]+;", with: " ", options: .regularExpression)
         return text
+    }
+
+    private static func decodeNumericEntities(_ input: String, pattern: String, radix: Int) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return input }
+        let ns = input as NSString
+        let matches = regex.matches(in: input, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return input }
+
+        var output = ""
+        var cursor = 0
+        for match in matches {
+            if match.range.location > cursor {
+                output += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            }
+            let digits = ns.substring(with: match.range(at: 1))
+            if let value = Int(digits, radix: radix), value > 0, value < 0x110000, value != 0xFFFE, value != 0xFFFF,
+               let scalar = Unicode.Scalar(value) {
+                output.append(Character(scalar))
+            }
+            cursor = match.range.location + match.range.length
+        }
+        if cursor < ns.length {
+            output += ns.substring(from: cursor)
+        }
+        return output
     }
 
     private static func tidyBody(_ text: String) -> String {

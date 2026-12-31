@@ -247,6 +247,62 @@ struct LumenMailTests {
         #expect(IMAPClient.decodeModifiedUTF7("Entw&APw-rfe") == "Entwürfe")
     }
 
+    @Test func htmlEmailsRenderAsReadableText() {
+        let raw = """
+        From: Maya Chen <maya@example.com>\r
+        To: you@example.com\r
+        Subject: Welcome\r
+        Date: Tue, 1 Jul 2025 10:00:00 +0000\r
+        Content-Type: text/html; charset="utf-8"\r
+        Content-Transfer-Encoding: quoted-printable\r
+        \r
+        <html><head><style>p { color: red }</style></head><body>\r
+        <h1>Hello</h1><p>Thanks for joining&amp; enjoy &#8212; it&#39;s free.</p>\r
+        <ul><li>First item</li><li>Second item</li></ul>\r
+        <p style="color:red">Visit <a href="https://example.com">our site</a>.</p>\r
+        </body></html>\r
+        """
+        let parsed = MIMEParser.parse(Data(raw.utf8), fallbackDate: Date())
+        #expect(!parsed.body.contains("<"))
+        #expect(!parsed.body.contains("style"))
+        #expect(parsed.body.contains("Hello"))
+        #expect(parsed.body.contains("Thanks for joining& enjoy — it's free."))
+        #expect(parsed.body.contains("• First item"))
+        #expect(parsed.body.contains("our site"))
+    }
+
+    @Test func htmlInsidePlainPartRendersAsText() {
+        let raw = """
+        From: Daily News <news@example.com>\r
+        To: you@example.com\r
+        Subject: Newsletter\r
+        Date: Tue, 1 Jul 2025 09:00:00 +0000\r
+        Content-Type: text/plain; charset="utf-8"\r
+        \r
+        <html><body><div class="wrap"><p>Top story: markets rally today.</p>\r
+        <p>More coverage <a href="https://example.com">here</a>.</p></div></body></html>\r
+        """
+        let parsed = MIMEParser.parse(Data(raw.utf8), fallbackDate: Date())
+        #expect(!parsed.body.contains("<div"))
+        #expect(!parsed.body.contains("<a href"))
+        #expect(parsed.body.contains("Top story: markets rally today."))
+    }
+
+    @Test func plainTextEmailsStayUntouched() {
+        let raw = """
+        From: Dev <dev@example.com>\r
+        To: you@example.com\r
+        Subject: Code review\r
+        Date: Tue, 1 Jul 2025 08:00:00 +0000\r
+        Content-Type: text/plain; charset="utf-8"\r
+        \r
+        The docs show an example like <div class="x"> in the markup guide.\r
+        See https://example.com/docs for the full list.\r
+        """
+        let parsed = MIMEParser.parse(Data(raw.utf8), fallbackDate: Date())
+        #expect(parsed.body.contains("<div class=\"x\">"))
+    }
+
     @Test func pendingChangesSurviveJSON() throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
