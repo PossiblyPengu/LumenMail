@@ -13,9 +13,11 @@ struct ThreadDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let threadID: String
+    var onDoneToInbox: (() -> Void)? = nil
 
     @State private var composeConfig: ComposeConfig?
     @State private var showDeleteConfirm = false
+    @State private var showFocusMode = false
     @State private var meaning: MeaningResult?
     @State private var showMeaning = false
     @State private var isLoadingMeaning = false
@@ -57,6 +59,19 @@ struct ThreadDetailView: View {
         .sheet(item: $composeConfig) { config in
             ComposeView(config: config)
                 .environmentObject(store)
+        }
+        .fullScreenCover(isPresented: $showFocusMode) {
+            FocusModeView(threadID: threadID) {
+                showFocusMode = false
+                DispatchQueue.main.async {
+                    if let onDoneToInbox {
+                        onDoneToInbox()
+                    } else {
+                        dismiss()
+                    }
+                }
+            }
+            .environmentObject(store)
         }
         .task(id: enrichmentKey) {
             await MainActor.run {
@@ -540,8 +555,25 @@ struct ThreadDetailView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if let thread {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    showFocusMode = true
+                } label: {
+                    Image(systemName: "scope")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 22, height: 22)
+                }
+                .accessibilityLabel("Focus mode")
+
                 Menu {
+                    Button {
+                        showFocusMode = true
+                    } label: {
+                        Label("Focus mode", systemImage: "scope")
+                    }
+
+                    Divider()
+
                     Button {
                         store.toggleStar(thread.id)
                     } label: {

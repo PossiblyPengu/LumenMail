@@ -8,6 +8,10 @@
 
 import SwiftUI
 
+private struct FocusRequest: Identifiable {
+    let id: String
+}
+
 struct InboxView: View {
     @EnvironmentObject private var store: MailStore
     @AppStorage(CalmKeys.inboxBatch) private var inboxBatch = 3
@@ -16,6 +20,7 @@ struct InboxView: View {
     @State private var path: [String] = []
     @State private var searchText = ""
     @State private var composeConfig: ComposeConfig?
+    @State private var focusRequest: FocusRequest?
     @State private var showMoreReplies = false
     @State private var showCanWait = false
 
@@ -50,12 +55,18 @@ struct InboxView: View {
             )
             .toolbar { toolbarContent }
             .navigationDestination(for: String.self) { threadID in
-                ThreadDetailView(threadID: threadID)
+                ThreadDetailView(threadID: threadID, onDoneToInbox: { path = [] })
             }
         }
         .sheet(item: $composeConfig) { config in
             ComposeView(config: config)
                 .environmentObject(store)
+        }
+        .fullScreenCover(item: $focusRequest) { request in
+            FocusModeView(threadID: request.id) {
+                focusRequest = nil
+            }
+            .environmentObject(store)
         }
     }
 
@@ -147,7 +158,8 @@ struct InboxView: View {
                 thread: top,
                 moreReplies: more.count,
                 canWait: split.canWait.count,
-                onOpen: { id in path.append(id) }
+                onOpen: { id in path.append(id) },
+                onFocus: { id in focusRequest = FocusRequest(id: id) }
             )
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 16))
             .listRowSeparator(.hidden)
@@ -262,6 +274,13 @@ struct InboxView: View {
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             leadingActions(thread)
         }
+        .contextMenu {
+            Button {
+                focusRequest = FocusRequest(id: thread.id)
+            } label: {
+                Label("Focus mode", systemImage: "scope")
+            }
+        }
     }
 
     @ViewBuilder
@@ -325,6 +344,7 @@ private struct StartHereCard: View {
     let moreReplies: Int
     let canWait: Int
     let onOpen: (String) -> Void
+    let onFocus: (String) -> Void
 
     var body: some View {
         if let thread {
@@ -368,22 +388,16 @@ private struct StartHereCard: View {
                         .foregroundStyle(Theme.goldInk)
                 }
 
-                Button {
-                    onOpen(thread.id)
-                } label: {
-                    HStack {
-                        Text("Open email")
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                            .font(.caption.weight(.semibold))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        openEmailButton(thread, fullWidth: true)
+                        focusButton(thread, fullWidth: false)
                     }
-                    .foregroundStyle(Theme.cream)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Theme.forest, in: Capsule())
+                    VStack(spacing: 8) {
+                        openEmailButton(thread, fullWidth: true)
+                        focusButton(thread, fullWidth: true)
+                    }
                 }
-                .buttonStyle(.plain)
 
                 if moreReplies > 0 || canWait > 0 {
                     Text(footnote)
@@ -448,6 +462,50 @@ private struct StartHereCard: View {
             parts.append("\(canWait) can wait")
         }
         return parts.joined(separator: " · ") + "."
+    }
+
+    private func openEmailButton(_ thread: EmailThread, fullWidth: Bool) -> some View {
+        Button {
+            onOpen(thread.id)
+        } label: {
+            HStack {
+                Text("Open email")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.right")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Theme.cream)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background(Theme.forest, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func focusButton(_ thread: EmailThread, fullWidth: Bool) -> some View {
+        Button {
+            onFocus(thread.id)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "scope")
+                    .font(.caption.weight(.semibold))
+                Text("Focus")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background(Theme.card, in: Capsule())
+            .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Focus mode")
     }
 
     private func deadlineLabel(_ deadline: String) -> String {
