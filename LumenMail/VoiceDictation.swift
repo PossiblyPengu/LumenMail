@@ -207,7 +207,7 @@ struct DictationMicButton: View {
             )
             .overlay(
                 Circle()
-                    .stroke(isListening ? Color.clear : Theme.accent.opacity(0.22), lineWidth: 1)
+                    .stroke(isListening ? Color.clear : Theme.accent.opacity(0.28), lineWidth: Theme.hairline)
             )
             .contentShape(Circle())
             .opacity(isDisabled ? 0.5 : 1)

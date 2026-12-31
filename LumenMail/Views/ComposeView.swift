@@ -90,7 +90,7 @@ struct ComposeView: View {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 18) {
                         if let validationMessage {
                             WarningBanner(text: validationMessage)
                         }
@@ -102,9 +102,9 @@ struct ComposeView: View {
                         draftFooter
                         aiCard
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 28)
+                    .padding(.horizontal, Theme.screenPadding)
+                    .padding(.top, 10)
+                    .padding(.bottom, 32)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -150,9 +150,10 @@ struct ComposeView: View {
     private var fieldsCard: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("To")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Text("TO")
+                    .font(.system(.caption2, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(Theme.inkSoft)
                     .frame(minWidth: 58, alignment: .leading)
                 TextField("name@example.com", text: $toText)
                     .font(.subheadline)
@@ -169,9 +170,10 @@ struct ComposeView: View {
             Divider().padding(.leading, 16)
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Subject")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Text("SUBJECT")
+                    .font(.system(.caption2, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(Theme.inkSoft)
                     .frame(minWidth: 58, alignment: .leading)
                 TextField("Subject", text: $subjectText)
                     .font(.subheadline.weight(.medium))
@@ -215,7 +217,7 @@ struct ComposeView: View {
                 } else if let message = dictation.message {
                     Text(message)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Tap or hold to speak.")
@@ -234,11 +236,12 @@ struct ComposeView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
         }
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Theme.cardStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
         )
+        .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 2)
     }
 
     private var draftFooter: some View {
@@ -267,7 +270,7 @@ struct ComposeView: View {
                     .foregroundStyle(Theme.accent)
                 Text("Need a hand?")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                 Spacer()
                 if isWorking && workingAction == .draft {
                     ProgressView()
@@ -277,7 +280,7 @@ struct ComposeView: View {
 
             Text(aiDraftSubtitle)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
@@ -295,10 +298,10 @@ struct ComposeView: View {
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Theme.aiStroke, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
                 )
             }
             .buttonStyle(.plain)
@@ -312,12 +315,13 @@ struct ComposeView: View {
                 }
             }
         }
-        .padding(14)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(Theme.cardPadding)
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Theme.aiStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
         )
+        .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 2)
     }
 
     private func rewriteButton(_ tone: RewriteTone) -> some View {
@@ -338,9 +342,9 @@ struct ComposeView: View {
             }
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
+            .padding(.vertical, 10)
             .background(Theme.card, in: Capsule())
-            .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
+            .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: Theme.hairline))
         }
         .buttonStyle(.plain)
         .disabled(isWorking || isSending)

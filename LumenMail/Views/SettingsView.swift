@@ -23,7 +23,8 @@ struct SettingsView: View {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
                 ScrollView {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 18) {
+                        ScreenHeader(title: "Settings")
                         hero
                         accountCard
                         displayCard
@@ -33,14 +34,14 @@ struct SettingsView: View {
                         mailboxCard
                         footer
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 32)
+                    .padding(.horizontal, Theme.screenPadding)
+                    .padding(.top, 10)
+                    .padding(.bottom, 36)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear(perform: reload)
             .onChange(of: cloudURL) { _, newValue in
                 AIEngine.setCloudURL(newValue)
@@ -72,32 +73,34 @@ struct SettingsView: View {
     // MARK: - Cards
 
     private var hero: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Theme.forest)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 46, height: 46)
                 Image(systemName: "envelope.open.fill")
-                    .font(.title3.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.gold)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("Lumen Mail")
-                    .font(.system(.title3, design: .serif).weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(Theme.serif(.title3, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundStyle(Theme.ink)
                 Text("A calmer inbox.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(Theme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Theme.aiStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
         )
+        .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 2)
     }
 
     private var accountCard: some View {
@@ -111,11 +114,11 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.accent)
                     Text("Accounts")
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                 }
 
                 HStack(spacing: 12) {
@@ -123,17 +126,17 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.me.name)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Theme.ink)
                         Text(store.me.email)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.inkSoft)
                     }
                     Spacer(minLength: 4)
                 }
 
                 Text(accountSummary)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())
@@ -172,16 +175,16 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Calm display")
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Text("Text size, colors, motion, and Show more.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
             .contentShape(Rectangle())
         }
@@ -204,10 +207,10 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Local notifications")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Text("Quiet notices when snoozed mail returns or a follow-up is due. No badges.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -215,7 +218,7 @@ struct SettingsView: View {
 
             Text("Set a follow-up from a sent email's menu.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .settingsCard()
@@ -238,17 +241,17 @@ struct SettingsView: View {
             if senders.isEmpty && unsubscribed.isEmpty {
                 Text("Nothing to clean up right now.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             } else if senders.isEmpty {
                 Text("Unsubscribed senders stay hidden from your inbox.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Senders with unread or skipped mail.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
 
                 VStack(spacing: 10) {
@@ -258,11 +261,11 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(sender.name)
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Theme.ink)
                                     .lineLimit(1)
                                 Text(sender.detail)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.inkSoft)
                             }
                             Spacer(minLength: 4)
                             Button("Unsubscribe") {
@@ -283,18 +286,18 @@ struct SettingsView: View {
                 Divider()
                 Text("Unsubscribed")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                 VStack(spacing: 10) {
                     ForEach(unsubscribed) { sender in
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(sender.name)
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Theme.ink)
                                     .lineLimit(1)
                                 Text("Hidden from Inbox")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.inkSoft)
                             }
                             Spacer(minLength: 4)
                             Button("Show again") {
@@ -332,7 +335,7 @@ struct SettingsView: View {
 
             Text(cloudNote)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             Divider()
@@ -365,10 +368,10 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                             .padding(.horizontal, 12)
                             .padding(.vertical, 11)
-                            .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(urlHasIssue ? Theme.clay.opacity(0.6) : Theme.cardStroke, lineWidth: 1)
+                                    .stroke(urlHasIssue ? Theme.clay.opacity(0.55) : Theme.cardStroke, lineWidth: Theme.hairline)
                             )
                     }
 
@@ -389,16 +392,16 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                             .padding(.horizontal, 12)
                             .padding(.vertical, 11)
-                            .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Theme.cardStroke, lineWidth: 1)
+                                    .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
                             )
                     }
 
                     Text("Deploy the Worker in backend/cloudflare, then paste its URL here.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -419,7 +422,7 @@ struct SettingsView: View {
 
             Text("Sample mail is saved on this iPhone.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
 
             Button(role: .destructive) {
                 showResetConfirm = true
@@ -434,7 +437,11 @@ struct SettingsView: View {
                 .foregroundStyle(Theme.clay)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 11)
-                .background(Theme.clay.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Theme.clay.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Theme.clay.opacity(0.22), lineWidth: Theme.hairline)
+                )
             }
             .buttonStyle(.plain)
         }
@@ -444,7 +451,7 @@ struct SettingsView: View {
     private var footer: some View {
         Text("Lumen Mail · Works offline")
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.inkSoft)
             .padding(.top, 6)
     }
 
@@ -454,7 +461,7 @@ struct SettingsView: View {
         Text(text)
             .font(.caption2.weight(.bold))
             .tracking(0.6)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.inkSoft)
     }
 
     private var normalizedURL: String {

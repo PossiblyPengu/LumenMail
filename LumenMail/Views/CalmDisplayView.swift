@@ -19,15 +19,15 @@ struct CalmDisplayView: View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 18) {
                     textSizeCard
                     colorCard
                     motionCard
                     inboxCard
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 10)
+                .padding(.bottom, 36)
             }
         }
         .navigationTitle("Calm display")
@@ -42,7 +42,7 @@ struct CalmDisplayView: View {
 
             Text("Changes text across the whole app.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
@@ -53,15 +53,15 @@ struct CalmDisplayView: View {
 
             Text("This is how your email will look.")
                 .font(.subheadline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Theme.cardStroke, lineWidth: 1)
+                        .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
                 )
         }
         .settingsCard()
@@ -75,7 +75,7 @@ struct CalmDisplayView: View {
             HStack {
                 Text(option.title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                 Spacer(minLength: 4)
                 if selected {
                     Image(systemName: "checkmark")
@@ -84,11 +84,11 @@ struct CalmDisplayView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 11)
+            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(selected ? Theme.accent.opacity(0.45) : Theme.cardStroke, lineWidth: 1)
+                    .stroke(selected ? Theme.accent.opacity(0.45) : Theme.cardStroke, lineWidth: Theme.hairline)
             )
             .contentShape(Rectangle())
         }
@@ -106,10 +106,10 @@ struct CalmDisplayView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Softer colors")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Text("A lower-contrast palette, easier on the eyes.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -128,10 +128,10 @@ struct CalmDisplayView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Animations")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Text("Turn off slides and fades.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -143,10 +143,10 @@ struct CalmDisplayView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Show counts")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Text("Hide how many emails need a reply or can wait.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -163,7 +163,7 @@ struct CalmDisplayView: View {
 
             Text("Emails shown before Show more.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker("Emails shown before Show more", selection: $inboxBatch) {
@@ -175,7 +175,7 @@ struct CalmDisplayView: View {
 
             Text("The rest stay folded below.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .settingsCard()

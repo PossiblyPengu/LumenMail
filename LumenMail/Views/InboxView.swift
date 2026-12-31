@@ -46,8 +46,8 @@ struct InboxView: View {
                     showCanWait = false
                 }
             }
-            .navigationTitle(store.selectedFolder.title)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -123,6 +123,17 @@ struct InboxView: View {
 
     @ViewBuilder
     private var listContent: some View {
+        Section {
+            ScreenHeader(
+                eyebrow: Theme.greeting,
+                title: store.selectedFolder.title,
+                subtitle: store.selectedFolder == .inbox ? "One thing at a time." : nil
+            )
+            .listRowInsets(EdgeInsets(top: 10, leading: Theme.screenPadding, bottom: 18, trailing: Theme.screenPadding))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+
         if isSearching {
             let results = store.searchThreads(in: store.selectedFolder, query: searchText)
             if results.isEmpty {
@@ -161,7 +172,7 @@ struct InboxView: View {
                 onOpen: { id in path.append(id) },
                 onFocus: { id in focusRequest = FocusRequest(id: id) }
             )
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 6, leading: Theme.screenPadding, bottom: 12, trailing: Theme.screenPadding))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
         }
@@ -182,7 +193,7 @@ struct InboxView: View {
                             .padding(.vertical, 4)
                     }
                     .buttonStyle(.plain)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 28, bottom: 8, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 2, leading: 36, bottom: 10, trailing: Theme.screenPadding))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 }
@@ -198,27 +209,28 @@ struct InboxView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text("Can wait")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .font(.system(.footnote, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
                         if showCounts {
                             Text("\(split.canWait.count)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Theme.card, in: Capsule())
-                                .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+                                .font(.system(.caption2, weight: .semibold))
+                                .foregroundStyle(Theme.inkSoft)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .overlay(
+                                    Capsule().stroke(Theme.cardStroke, lineWidth: Theme.hairline)
+                                )
                         }
                         Spacer()
                         Image(systemName: showCanWait ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.inkSoft)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 10)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 4, leading: 24, bottom: 4, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 6, leading: 24, bottom: 6, trailing: Theme.screenPadding))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
@@ -265,7 +277,7 @@ struct InboxView: View {
             ThreadRow(thread: thread, analysis: store.analysis(for: thread), me: store.me)
         }
         .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 5, leading: Theme.screenPadding, bottom: 5, trailing: Theme.screenPadding))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: thread.folder != .trash) {
@@ -366,23 +378,24 @@ private struct StartHereCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
-                        .font(.caption.weight(.bold))
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(Theme.accent)
-                    Text("Start here")
-                        .font(.caption.weight(.semibold))
+                    Text("START HERE")
+                        .font(.system(.caption2, weight: .semibold))
+                        .tracking(1.4)
                         .foregroundStyle(Theme.accent)
                 }
 
-                HStack(alignment: .center, spacing: 10) {
-                    AvatarView(person: person, size: 34)
+                HStack(alignment: .center, spacing: 12) {
+                    AvatarView(person: person, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(person.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .font(.system(.subheadline, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                         Text(thread.subject)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.inkSoft)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 0)
@@ -391,7 +404,7 @@ private struct StartHereCard: View {
                 Text(analysis.summary)
                     .font(.subheadline)
                     .lineSpacing(3)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let deadline = analysis.deadline {
@@ -410,34 +423,38 @@ private struct StartHereCard: View {
                         focusButton(thread, fullWidth: true)
                     }
                 }
+                .padding(.top, 2)
 
                 if moreReplies > 0 || canWait > 0 {
                     Text(footnote)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(16)
+            .padding(Theme.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Theme.aiStroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
             )
+            .shadow(color: Theme.cardShadow, radius: 14, x: 0, y: 3)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.caption.weight(.bold))
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(Theme.accent)
-                    Text("All clear")
-                        .font(.caption.weight(.semibold))
+                    Text("ALL CLEAR")
+                        .font(.system(.caption2, weight: .semibold))
+                        .tracking(1.4)
                         .foregroundStyle(Theme.accent)
                 }
                 Text("Nothing needs a reply right now.")
-                    .font(.system(.title3, design: .serif).weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(Theme.serif(.title3, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if canWait > 0 {
                     Text(
@@ -446,17 +463,18 @@ private struct StartHereCard: View {
                             : "Messages can wait below when you're ready."
                     )
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(16)
+            .padding(Theme.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Theme.aiStroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
             )
+            .shadow(color: Theme.cardShadow, radius: 14, x: 0, y: 3)
         }
     }
 
@@ -491,9 +509,9 @@ private struct StartHereCard: View {
             }
             .foregroundStyle(Theme.cream)
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 13)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(Theme.forest, in: Capsule())
+            .background(Theme.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -511,10 +529,13 @@ private struct StartHereCard: View {
             }
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 13)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(Theme.card, in: Capsule())
-            .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Focus mode")
@@ -544,48 +565,50 @@ struct ThreadRow: View {
             return counterpart
         }()
 
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             ZStack(alignment: .topTrailing) {
                 AvatarView(person: avatarPerson, size: 34)
                 if thread.unread {
                     Circle()
                         .fill(Theme.accent)
-                        .frame(width: 8, height: 8)
+                        .frame(width: 7, height: 7)
                         .overlay(Circle().stroke(Theme.card, lineWidth: 1.5))
                         .offset(x: 1, y: -1)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(thread.listTitle(me: me))
-                        .font(.subheadline.weight(thread.unread ? .bold : .semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(.subheadline, weight: thread.unread ? .bold : .semibold))
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(thread.lastActivity.mailTimestamp)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                 }
                 Text(thread.subject)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .lineLimit(1)
                 Text(previewText(latestIsMine: latestIsMine))
                     .font(.footnote)
-                    .foregroundStyle(.primary.opacity(0.82))
+                    .lineSpacing(2)
+                    .foregroundStyle(Theme.ink.opacity(0.84))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(thread.unread ? Theme.accent.opacity(0.24) : Theme.cardStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .stroke(thread.unread ? Theme.accent.opacity(0.35) : Theme.cardStroke, lineWidth: Theme.hairline)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 2)
+        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 
     private func previewText(latestIsMine: Bool) -> String {

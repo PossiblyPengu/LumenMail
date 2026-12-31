@@ -100,13 +100,14 @@ struct ThreadDetailView: View {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("Snooze until")
-                            .font(.headline)
-                            .foregroundStyle(.primary)
+                            .font(Theme.serif(.title2, weight: .semibold))
+                            .tracking(-0.2)
+                            .foregroundStyle(Theme.ink)
                         Text("It will wait in Snoozed and come back then.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.inkSoft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -118,12 +119,13 @@ struct ThreadDetailView: View {
                     )
                     .datePickerStyle(.compact)
                     .font(.subheadline)
-                    .padding(16)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(Theme.cardPadding)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Theme.cardStroke, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                            .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
                     )
+                    .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 2)
 
                     Button {
                         let chosen = max(snoozeDate, Date().addingTimeInterval(60))
@@ -139,8 +141,8 @@ struct ThreadDetailView: View {
                         }
                         .foregroundStyle(Theme.cream)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(Theme.forest, in: Capsule())
+                        .padding(.vertical, 14)
+                        .background(Theme.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
 
@@ -171,9 +173,9 @@ struct ThreadDetailView: View {
                 header(thread)
                 messageSection(thread)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 28)
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 10)
+            .padding(.bottom, 32)
         }
         .background(Theme.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -189,17 +191,18 @@ struct ThreadDetailView: View {
         let person = headerPerson(thread)
         let latest = thread.latestMessage
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             if thread.folder != .inbox {
                 Text(thread.folder.title.uppercased())
-                    .font(.caption2.weight(.semibold))
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                    .font(.system(.caption2, weight: .semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(Theme.accent)
             }
 
             Text(thread.subject)
-                .font(.system(.title2, design: .serif).weight(.semibold))
-                .foregroundStyle(.primary)
+                .font(Theme.serif(.title, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
@@ -207,17 +210,17 @@ struct ThreadDetailView: View {
                 AvatarView(person: person, size: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(person.id == store.me.id ? "You" : person.name)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(.footnote, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
                     Text(headerDetail(thread))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Text(latest.date.fullMailTimestamp)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                 if thread.starred {
                     Image(systemName: "star.fill")
                         .font(.caption2)
@@ -225,9 +228,10 @@ struct ThreadDetailView: View {
                         .accessibilityLabel("Starred")
                 }
             }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
+        .padding(.top, 6)
     }
 
     private func headerPerson(_ thread: EmailThread) -> Person {
@@ -260,13 +264,14 @@ struct ThreadDetailView: View {
         let analysis = store.analysis(for: thread)
         let isEnriching = store.isEnriching(thread.id)
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
-                    .font(.caption.weight(.bold))
+                    .font(.caption2.weight(.bold))
                     .foregroundStyle(Theme.accent)
-                Text("In short")
-                    .font(.caption.weight(.semibold))
+                Text("IN SHORT")
+                    .font(.system(.caption2, weight: .semibold))
+                    .tracking(1.4)
                     .foregroundStyle(Theme.accent)
                 Spacer()
                 if isEnriching {
@@ -275,31 +280,32 @@ struct ThreadDetailView: View {
                 } else {
                     Text(analysisStatus(analysis))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                 }
             }
 
             Text(analysis.summary)
                 .font(.subheadline)
-                .lineSpacing(3)
-                .foregroundStyle(.primary)
+                .lineSpacing(4)
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
             if analysis.needsYou {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Next step")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("NEXT STEP")
+                        .font(.system(.caption2, weight: .semibold))
+                        .tracking(1.4)
+                        .foregroundStyle(Theme.inkSoft)
                     Text(analysis.actionItems.first ?? "Reply when you're ready.")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .font(.system(.footnote, weight: .medium))
+                        .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text(analysis.category == .newsletter ? "Just reading. No reply needed." : "No reply needed.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
 
             if let deadline = analysis.deadline {
@@ -330,24 +336,26 @@ struct ThreadDetailView: View {
                     replyButton(thread, fullWidth: true)
                 }
             }
+            .padding(.top, 2)
         }
-        .padding(16)
+        .padding(Theme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Theme.aiStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+                .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
         )
-        .shadow(color: Color.black.opacity(0.08), radius: 14, x: 0, y: 4)
-        .padding(.horizontal, 12)
+        .shadow(color: Theme.cardShadow, radius: 16, x: 0, y: 4)
+        .padding(.horizontal, 14)
         .padding(.bottom, 8)
     }
 
     private func quickReplies(thread: EmailThread, replies: [SmartReply]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Quick replies")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Text("QUICK REPLIES")
+                .font(.system(.caption2, weight: .semibold))
+                .tracking(1.4)
+                .foregroundStyle(Theme.inkSoft)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(replies) { reply in
@@ -361,7 +369,7 @@ struct ThreadDetailView: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
                                 .background(Theme.card, in: Capsule())
-                                .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
+                                .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: Theme.hairline))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Reply: \(reply.label)")
@@ -391,12 +399,12 @@ struct ThreadDetailView: View {
             }
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 12)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Theme.aiStroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
             )
         }
         .buttonStyle(.plain)
@@ -415,9 +423,9 @@ struct ThreadDetailView: View {
             }
             .foregroundStyle(Theme.cream)
             .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(Theme.forest, in: Capsule())
+            .background(Theme.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -444,7 +452,7 @@ struct ThreadDetailView: View {
                 Text(meaning.text)
                     .font(.footnote)
                     .lineSpacing(3)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 if let warning = meaning.warning {
@@ -452,23 +460,23 @@ struct ThreadDetailView: View {
                 }
                 Text(meaning.source.label)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             } else {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
                     Text("Reading the tone…")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.aiStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
         )
     }
 
@@ -510,23 +518,23 @@ struct ThreadDetailView: View {
                 AvatarView(person: message.from, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(fromMe ? "You" : message.from.name)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(.footnote, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
                     Text(recipientLine(message))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Text(message.date.fullMailTimestamp)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
 
             Text(message.body)
                 .font(.body)
-                .lineSpacing(5)
-                .foregroundStyle(.primary)
+                .lineSpacing(6)
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
@@ -538,13 +546,14 @@ struct ThreadDetailView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(Theme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fromMe ? Theme.aiSurface : Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(fromMe ? Theme.aiSurface : Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(fromMe ? Theme.aiStroke : Theme.cardStroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .stroke(fromMe ? Theme.aiStroke : Theme.cardStroke, lineWidth: Theme.hairline)
         )
+        .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 2)
     }
 
     private func recipientLine(_ message: MailMessage) -> String {
@@ -567,16 +576,20 @@ struct ThreadDetailView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(attachment.name)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 Text(attachment.size)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
             Spacer(minLength: 4)
         }
         .padding(10)
-        .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Attachment \(attachment.name), \(attachment.size)")
     }
@@ -591,28 +604,28 @@ struct ThreadDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.bar)
+            .background(Theme.canvas)
         } else if thread.folder == .inbox || thread.folder == .archive {
             bottomActionButton(title: "Reply", icon: "arrowshape.turn.up.left.fill") {
                 composeConfig = ComposeConfig.reply(thread: thread, me: store.me)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.bar)
+            .background(Theme.canvas)
         } else if thread.folder == .trash {
             bottomActionButton(title: "Move to Inbox", icon: "tray.and.arrow.down") {
                 store.restoreToInbox(thread.id)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.bar)
+            .background(Theme.canvas)
         } else if thread.folder == .snoozed {
             bottomActionButton(title: "Move to Inbox", icon: "tray.and.arrow.down") {
                 store.unsnooze(thread.id)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.bar)
+            .background(Theme.canvas)
         }
     }
 
@@ -626,8 +639,8 @@ struct ThreadDetailView: View {
             }
             .foregroundStyle(Theme.cream)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .background(Theme.forest, in: Capsule())
+            .padding(.vertical, 14)
+            .background(Theme.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }

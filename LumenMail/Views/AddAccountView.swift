@@ -34,7 +34,7 @@ struct AddAccountView: View {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 18) {
                         if let errorMessage {
                             WarningBanner(text: errorMessage)
                         }
@@ -49,9 +49,9 @@ struct AddAccountView: View {
                         }
                         connectButton
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 28)
+                    .padding(.horizontal, Theme.screenPadding)
+                    .padding(.top, 10)
+                    .padding(.bottom, 32)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -81,7 +81,7 @@ struct AddAccountView: View {
 
             Text("Sign in with Google or Microsoft in the system browser. No app password needed.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             oauthButton(for: .gmail, title: "Continue with Google")
@@ -89,7 +89,7 @@ struct AddAccountView: View {
 
             Text("Or use an app password below.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .padding(.top, 2)
         }
         .settingsCard()
@@ -112,20 +112,20 @@ struct AddAccountView: View {
                 }
                 Text(working ? "Opening \(option.title)…" : title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 if !working {
                     Image(systemName: "arrow.up.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.vertical, 13)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Theme.accent.opacity(0.22), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
             )
         }
         .buttonStyle(.plain)
@@ -149,7 +149,7 @@ struct AddAccountView: View {
 
             Text("Lumen Mail uses your mail server directly. Nothing goes through another service.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .settingsCard()
@@ -192,7 +192,7 @@ struct AddAccountView: View {
 
             Text(provider.passwordHint)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let url = provider.passwordURL, let title = provider.passwordLinkTitle {
@@ -213,7 +213,7 @@ struct AddAccountView: View {
 
             Text("Incoming mail (IMAP)")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
             TextField("imap.example.com", text: $incomingHost)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -240,7 +240,7 @@ struct AddAccountView: View {
 
             Text("Outgoing mail (SMTP)")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
             TextField("smtp.example.com", text: $outgoingHost)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -273,11 +273,11 @@ struct AddAccountView: View {
             if let incoming = provider.incomingPreset, let outgoing = provider.outgoingPreset {
                 Text("Incoming: \(incoming.host) · \(incoming.security.title)")
                     .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Outgoing: \(outgoing.host) · \(outgoing.security.title)")
                     .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -307,8 +307,8 @@ struct AddAccountView: View {
             }
             .foregroundStyle(Theme.cream)
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(Theme.forest, in: Capsule())
+            .padding(.vertical, 15)
+            .background(Theme.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(isBusy)
@@ -321,7 +321,7 @@ struct AddAccountView: View {
         Text(text)
             .font(.caption2.weight(.bold))
             .tracking(0.6)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.inkSoft)
     }
 
     private func applyPreset() {
@@ -443,10 +443,10 @@ private extension View {
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
             .frame(width: width, alignment: .leading)
-            .background(Theme.canvas.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Theme.cardStroke, lineWidth: 1)
+                    .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
             )
     }
 }

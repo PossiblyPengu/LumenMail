@@ -18,16 +18,16 @@ struct AccountsView: View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 18) {
                     intro
                     ForEach(store.allAccounts) { account in
                         accountCard(account)
                     }
                     addCard
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 10)
+                .padding(.bottom, 36)
             }
         }
         .navigationTitle("Accounts")
@@ -62,7 +62,7 @@ struct AccountsView: View {
                 .foregroundStyle(Theme.accent)
             Text("Mail stays on this iPhone, so you can read it offline.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -94,10 +94,10 @@ struct AccountsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(account.displayName)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Theme.ink)
                         Text(account.email)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.inkSoft)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -114,7 +114,7 @@ struct AccountsView: View {
 
             Text(accountNote(account, status: status))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !account.isDemo {
@@ -188,16 +188,16 @@ struct AccountsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Add account")
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.ink)
                     Text("Gmail, iCloud, Outlook, or a custom IMAP server.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
             .contentShape(Rectangle())
         }

@@ -29,11 +29,11 @@ struct FocusModeView: View {
             } else {
                 VStack(spacing: 12) {
                     Text("Email not found")
-                        .font(.system(.title3, design: .serif).weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(Theme.serif(.title3, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
                     Text("It may have been deleted.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSoft)
                     doneButton
                         .padding(.top, 8)
                 }
@@ -68,57 +68,63 @@ struct FocusModeView: View {
             .padding(.top, 10)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(sender.id == store.me.id ? "You" : sender.name)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(sender.id == store.me.id ? "YOU" : sender.name.uppercased())
+                            .font(.system(.caption2, weight: .semibold))
+                            .tracking(1.6)
+                            .foregroundStyle(Theme.accent)
                         Text(thread.subject)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.serif(.title2, weight: .semibold))
+                            .tracking(-0.3)
+                            .foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles")
-                                .font(.caption.weight(.bold))
+                                .font(.caption2.weight(.bold))
                                 .foregroundStyle(Theme.accent)
-                            Text("In short")
-                                .font(.caption.weight(.semibold))
+                            Text("IN SHORT")
+                                .font(.system(.caption2, weight: .semibold))
+                                .tracking(1.4)
                                 .foregroundStyle(Theme.accent)
                         }
                         Text(analysis.summary)
                             .font(.body)
-                            .lineSpacing(4)
-                            .foregroundStyle(.primary)
+                            .lineSpacing(5)
+                            .foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
-                    .padding(20)
+                    .padding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .background(Theme.aiSurface, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .stroke(Theme.aiStroke, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous)
+                            .stroke(Theme.aiStroke, lineWidth: Theme.hairline)
                     )
+                    .shadow(color: Theme.cardShadow, radius: 14, x: 0, y: 3)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Next step")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("NEXT STEP")
+                            .font(.system(.caption2, weight: .semibold))
+                            .tracking(1.4)
+                            .foregroundStyle(Theme.inkSoft)
                         Text(nextStep)
                             .font(.body.weight(.medium))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(20)
+                    .padding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(Theme.cardStroke, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                            .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
                     )
+                    .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 2)
 
                     Button {
                         composeConfig = ComposeConfig.reply(thread: thread, me: store.me)
@@ -131,8 +137,8 @@ struct FocusModeView: View {
                         }
                         .foregroundStyle(Theme.cream)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Theme.forest, in: Capsule())
+                        .padding(.vertical, 15)
+                        .background(Theme.forest, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -152,9 +158,12 @@ struct FocusModeView: View {
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(Theme.card, in: Capsule())
-        .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+        .padding(.vertical, 10)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
+        )
         .buttonStyle(.plain)
     }
 }

@@ -48,7 +48,15 @@ struct AssistantView: View {
 
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 20) {
+                            ScreenHeader(
+                                eyebrow: "Lumen assistant",
+                                title: "Ask Lumen",
+                                subtitle: messages.isEmpty
+                                    ? "Ask about your inbox in plain words. I'll keep it short and tell you what to do next."
+                                    : nil
+                            )
+
                             if messages.isEmpty {
                                 welcomeView
                             } else {
@@ -58,9 +66,9 @@ struct AssistantView: View {
                                 .frame(height: 1)
                                 .id("assistant-bottom")
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                        .padding(.bottom, 18)
+                        .padding(.horizontal, Theme.screenPadding)
+                        .padding(.top, 10)
+                        .padding(.bottom, 22)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: messages.count) { _, _ in
@@ -71,8 +79,8 @@ struct AssistantView: View {
                     }
                 }
             }
-            .navigationTitle("Ask Lumen")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composer
             }
@@ -83,27 +91,6 @@ struct AssistantView: View {
 
     private var welcomeView: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ZStack {
-                Circle()
-                    .fill(Theme.forest)
-                    .frame(width: 52, height: 52)
-                Image(systemName: "sparkles")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(Theme.gold)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("How can I help?")
-                    .font(.system(.title, design: .serif).weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Ask about your inbox in plain words. I'll keep it short and tell you what to do next.")
-                    .font(.subheadline)
-                    .lineSpacing(3)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
             VStack(spacing: 10) {
                 ForEach(prompts) { prompt in
                     Button {
@@ -116,19 +103,20 @@ struct AssistantView: View {
                                 .frame(width: 22)
                             Text(prompt.title)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Theme.ink)
                             Spacer(minLength: 4)
                             Image(systemName: "arrow.up.right")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.inkSoft)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 13)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 15)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Theme.cardStroke, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
                         )
+                        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 2)
                     }
                     .buttonStyle(.plain)
                 }
@@ -136,7 +124,7 @@ struct AssistantView: View {
 
             Text(AIEngine.engineNote)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -164,10 +152,11 @@ struct AssistantView: View {
             Spacer(minLength: 52)
             Text(message.text)
                 .font(.subheadline)
+                .lineSpacing(2)
                 .foregroundStyle(Theme.cream)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Theme.forest, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 15)
+                .padding(.vertical, 11)
+                .background(Theme.forest, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -180,7 +169,7 @@ struct AssistantView: View {
                 MarkdownText(text: message.text)
                     .font(.subheadline)
                     .lineSpacing(4)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
 
@@ -188,13 +177,14 @@ struct AssistantView: View {
                     WarningBanner(text: warning)
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Theme.cardStroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
             )
+            .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 2)
         }
     }
 
@@ -207,14 +197,14 @@ struct AssistantView: View {
                     .controlSize(.small)
                 Text("Thinking…")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.inkSoft)
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Theme.cardStroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
             )
         }
     }
@@ -245,11 +235,11 @@ struct AssistantView: View {
                 .submitLabel(.send)
                 .onSubmit { send() }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(.vertical, 11)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Theme.cardStroke, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Theme.cardStroke, lineWidth: Theme.hairline)
                 )
 
             Button {
@@ -258,17 +248,22 @@ struct AssistantView: View {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.cream)
-                    .frame(width: 40, height: 40)
-                    .background(canSend ? Theme.forest : Theme.forest.opacity(0.35), in: Circle())
+                    .frame(width: 42, height: 42)
+                    .background(canSend ? Theme.forest : Theme.forest.opacity(0.30), in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
             .accessibilityLabel("Send message")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background(.bar)
+        .padding(.horizontal, Theme.screenPadding)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(Theme.canvas)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Theme.divider)
+                .frame(height: Theme.hairline)
+        }
     }
 
     // MARK: - Actions

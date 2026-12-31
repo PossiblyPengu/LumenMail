@@ -6,7 +6,7 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 
 - **One thing at a time.** The inbox starts with a single email and one button. The rest waits below.
 - **Plain and literal.** Summaries keep the key facts and asks in a few clear sentences. Copy says exactly what is happening and what to do.
-- **Quiet by default.** Soft sage and warm paper colors, small avatars, no red badges, no counts on the tab bar, and no pressure language.
+- **Quiet by default.** A crisp editorial page: near-white canvas, deep charcoal ink, one muted moss accent, a warm clay highlight, hairline borders, large serif headings over clean sans body text, and rounded cards with only a hint of depth. Still no red badges, no counts on the tab bar, and no pressure language.
 - **Details on request.** "Can wait" is folded away, the full email is shown, and connection settings sit behind a disclosure.
 - **Works offline.** The same calm tools work with no network and no account.
 
@@ -46,7 +46,7 @@ LumenMail/                  SwiftUI app (iOS 26+)
   Models.swift              Mail, thread, and AI analysis models
   SeedData.swift            Sample mailbox
   MailStore.swift           Local persistence and mail actions
-  Theme.swift               Brand colours and helpers
+  Theme.swift               Design language: palette, type, and helpers
   AI/
     Analyzer.swift          On-device triage and rewriting
     LocalAssistant.swift    On-device inbox assistant
