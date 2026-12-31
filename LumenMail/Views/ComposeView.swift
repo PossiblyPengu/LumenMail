@@ -63,6 +63,9 @@ struct ComposeView: View {
     @State private var warning: String?
     @State private var validationMessage: String?
     @FocusState private var focusedField: Field?
+    @StateObject private var dictation = SpeechDictationController()
+    @State private var dictationBaseBody = ""
+    @State private var micWasActiveOnPress = false
 
     private enum Field: Hashable {
         case to
@@ -109,6 +112,13 @@ struct ComposeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .interactiveDismissDisabled(isWorking || isSending)
+            .onChange(of: dictation.transcript) { _, transcript in
+                guard !transcript.isEmpty else { return }
+                bodyText = Self.joinDictation(base: dictationBaseBody, transcript: transcript)
+            }
+            .onDisappear {
+                dictation.stop()
+            }
         }
         .calmDisplay()
     }
@@ -188,10 +198,41 @@ struct ComposeView: View {
                     .lineSpacing(4)
                     .scrollContentBackground(.hidden)
                     .focused($focusedField, equals: .body)
-                    .frame(height: 250)
+                    .frame(height: 230)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+
+            HStack(alignment: .center, spacing: 8) {
+                if dictation.isActive {
+                    Circle()
+                        .fill(Theme.accent)
+                        .frame(width: 7, height: 7)
+                    Text("Listening…")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                } else if let message = dictation.message {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Tap or hold to speak.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 8)
+                DictationMicButton(
+                    isListening: dictation.isActive,
+                    isDisabled: isWorking || isSending,
+                    onPressDown: micPressDown,
+                    onPressUp: micPressUp,
+                    onAccessibilityTap: toggleDictation
+                )
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
         }
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
@@ -370,8 +411,47 @@ struct ComposeView: View {
 
     // MARK: - Actions
 
+    private func micPressDown() {
+        micWasActiveOnPress = dictation.isActive
+        if !micWasActiveOnPress {
+            beginDictation()
+        }
+    }
+
+    private func micPressUp(_ duration: TimeInterval) {
+        if micWasActiveOnPress {
+            dictation.stop()
+        } else if duration >= 0.4 {
+            dictation.stop()
+        }
+    }
+
+    private func toggleDictation() {
+        if dictation.isActive {
+            dictation.stop()
+        } else {
+            beginDictation()
+        }
+    }
+
+    private func beginDictation() {
+        guard !isWorking, !isSending else { return }
+        focusedField = nil
+        dictationBaseBody = bodyText
+        dictation.start()
+    }
+
+    private static func joinDictation(base: String, transcript: String) -> String {
+        let spoken = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !spoken.isEmpty else { return base }
+        if base.isEmpty { return spoken }
+        if base.hasSuffix("\n") || base.hasSuffix(" ") { return base + spoken }
+        return base + " " + spoken
+    }
+
     private func runAIDraft() {
         guard !isWorking else { return }
+        dictation.stop()
         warning = nil
         validationMessage = nil
         isWorking = true
@@ -428,6 +508,7 @@ struct ComposeView: View {
         guard !isWorking else { return }
         let original = bodyText
         guard !original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        dictation.stop()
         warning = nil
         validationMessage = nil
         isWorking = true
@@ -449,6 +530,7 @@ struct ComposeView: View {
     }
 
     private func saveDraft() {
+        dictation.stop()
         let cleanBody = bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanSubject = subjectText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch config.kind {
@@ -478,6 +560,7 @@ struct ComposeView: View {
         }
         guard !isSending else { return }
 
+        dictation.stop()
         let recipientList = recipients
         let cleanSubject = subjectText.trimmingCharacters(in: .whitespacesAndNewlines)
         let kind = config.kind
