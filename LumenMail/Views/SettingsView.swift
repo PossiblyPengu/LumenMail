@@ -16,7 +16,6 @@ struct SettingsView: View {
     @State private var cloudURL = ""
     @State private var model = ""
     @State private var showDetails = false
-    @State private var showResetConfirm = false
 
     var body: some View {
         NavigationStack {
@@ -31,7 +30,6 @@ struct SettingsView: View {
                         remindersCard
                         cleanupCard
                         cloudCard
-                        mailboxCard
                         footer
                     }
                     .padding(.horizontal, Theme.screenPadding)
@@ -58,14 +56,6 @@ struct SettingsView: View {
             }
             .onChange(of: remindersEnabled) { _, newValue in
                 store.updateNotificationSetting(enabled: newValue)
-            }
-            .confirmationDialog("Reset the sample mailbox?", isPresented: $showResetConfirm, titleVisibility: .visible) {
-                Button("Reset", role: .destructive) {
-                    store.resetDemoMailbox()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This restores the original sample mail.")
             }
         }
     }
@@ -156,7 +146,7 @@ struct SettingsView: View {
             }
             return "\(account.provider.title) · Quiet sync on this iPhone."
         }
-        return "Sample mailbox on this iPhone."
+        return "Add an account to start reading."
     }
 
     private var displayCard: some View {
@@ -405,45 +395,6 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-        }
-        .settingsCard()
-    }
-
-    private var mailboxCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "tray.full")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                Text("Mailbox")
-                    .font(.headline)
-                Spacer()
-            }
-
-            Text("Sample mail is saved on this iPhone.")
-                .font(.footnote)
-                .foregroundStyle(Theme.inkSoft)
-
-            Button(role: .destructive) {
-                showResetConfirm = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.footnote.weight(.semibold))
-                    Text("Reset sample mailbox")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Theme.clay)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 11)
-                .background(Theme.clay.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Theme.clay.opacity(0.22), lineWidth: Theme.hairline)
-                )
-            }
-            .buttonStyle(.plain)
         }
         .settingsCard()
     }

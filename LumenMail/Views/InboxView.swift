@@ -91,7 +91,7 @@ struct InboxView: View {
                             store.setActiveAccount(account.id)
                         } label: {
                             Label(
-                                account.isDemo ? "Sample mailbox" : "\(account.displayName) · \(account.provider.title)",
+                                "\(account.displayName) · \(account.provider.title)",
                                 systemImage: account.id == store.activeAccountID ? "checkmark" : account.provider.icon
                             )
                         }

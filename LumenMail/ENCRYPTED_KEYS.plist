@@ -2,5 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>GOOGLE_OAUTH_CLIENT_ID</key>
+	<string>Q5qsYCSLs96qIEhmSdjNQmV1TPFohM52PBl8esAtIr3VSODmw4Wv9RDhhYM+wm8vAg1nwscikBq2hHORvsww+6DyoWQ2oz/KKto6os3tIVN6AbBkzfLUtKkT0OBBUEoG78eNT7y0HRDo</string>
+	<key>MICROSOFT_OAUTH_CLIENT_ID</key>
+	<string>cs50Ho4ZBkEnlXDBl+9B3t5YEcl84l8qpFbEu67cdP07Kx2TXV7Osd8+QwtcekxDGgit0qWPGQFDx4MknMuXJt4kZ3bLMg==</string>
 </dict>
 </plist>

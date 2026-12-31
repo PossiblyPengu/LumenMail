@@ -128,6 +128,8 @@ enum MailAuthMethod: String, Codable, Sendable {
 
 struct MailAccount: Codable, Hashable, Identifiable, Sendable {
     static let demoID = "demo"
+    /// Marks an app with no connected accounts yet; the inbox is empty.
+    static let noAccountID = "none"
 
     var id: String
     var provider: MailProvider

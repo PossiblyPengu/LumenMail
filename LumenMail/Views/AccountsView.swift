@@ -2,7 +2,7 @@
 //  AccountsView.swift
 //  LumenMail
 //
-//  A short list of mailboxes: the sample mailbox and any real accounts.
+//  A short list of the connected mailboxes.
 //  Sync is quiet; nothing here adds badges or unread counts.
 //
 
@@ -79,17 +79,13 @@ struct AccountsView: View {
                 store.setActiveAccount(account.id)
             } label: {
                 HStack(spacing: 12) {
-                    if account.isDemo {
-                        AvatarView(person: SeedData.me, size: 40)
-                    } else {
-                        ZStack {
-                            Circle()
-                                .fill(Theme.accent.opacity(0.12))
-                                .frame(width: 40, height: 40)
-                            Image(systemName: account.provider.icon)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.accent)
-                        }
+                    ZStack {
+                        Circle()
+                            .fill(Theme.accent.opacity(0.12))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: account.provider.icon)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(account.displayName)
@@ -117,44 +113,39 @@ struct AccountsView: View {
                 .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if !account.isDemo {
-                Divider()
-                HStack(spacing: 16) {
-                    Button {
-                        if isActive {
-                            Task { await store.syncActiveAccount() }
-                        } else {
-                            store.setActiveAccount(account.id)
-                        }
-                    } label: {
-                        Label(status.isSyncing ? "Syncing" : "Sync now", systemImage: "arrow.clockwise")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
+            Divider()
+            HStack(spacing: 16) {
+                Button {
+                    if isActive {
+                        Task { await store.syncActiveAccount() }
+                    } else {
+                        store.setActiveAccount(account.id)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(status.isSyncing)
-
-                    Spacer()
-
-                    Button {
-                        pendingRemoval = account
-                        showRemoveConfirm = true
-                    } label: {
-                        Label("Remove", systemImage: "trash")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.clay)
-                    }
-                    .buttonStyle(.plain)
+                } label: {
+                    Label(status.isSyncing ? "Syncing" : "Sync now", systemImage: "arrow.clockwise")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
                 }
+                .buttonStyle(.plain)
+                .disabled(status.isSyncing)
+
+                Spacer()
+
+                Button {
+                    pendingRemoval = account
+                    showRemoveConfirm = true
+                } label: {
+                    Label("Remove", systemImage: "trash")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.clay)
+                }
+                .buttonStyle(.plain)
             }
         }
         .settingsCard()
     }
 
     private func accountNote(_ account: MailAccount, status: AccountSyncStatus) -> String {
-        if account.isDemo {
-            return "Demo account. A sample mailbox on this iPhone."
-        }
         if status.isSyncing {
             return "Syncing quietly…"
         }

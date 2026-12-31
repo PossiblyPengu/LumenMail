@@ -15,7 +15,7 @@ final class MailStore: ObservableObject {
     @Published private(set) var remoteAnalyses: [String: ThreadAnalysis] = [:]
     @Published private(set) var enrichingThreadIDs: Set<String> = []
     @Published private(set) var accounts: [MailAccount] = []
-    @Published private(set) var activeAccountID: String = MailAccount.demoID
+    @Published private(set) var activeAccountID: String = MailAccount.noAccountID
     @Published private(set) var syncStatuses: [String: AccountSyncStatus] = [:]
     @Published private(set) var unsubscribedSenderEmails: [String] = []
 
@@ -52,15 +52,11 @@ final class MailStore: ObservableObject {
     // MARK: - Accounts
 
     var allAccounts: [MailAccount] {
-        [.demo] + accounts
+        accounts
     }
 
     var activeAccount: MailAccount? {
         accounts.first { $0.id == activeAccountID }
-    }
-
-    var isDemoAccount: Bool {
-        activeAccountID == MailAccount.demoID
     }
 
     func syncStatus(for accountID: String) -> AccountSyncStatus {
@@ -75,14 +71,17 @@ final class MailStore: ObservableObject {
         guard let data = try? Data(contentsOf: accountsFileURL),
               let decoded = try? Self.decoder.decode(AccountsStateFile.self, from: data) else {
             accounts = []
-            activeAccountID = MailAccount.demoID
+            activeAccountID = MailAccount.noAccountID
             return
         }
         accounts = decoded.accounts
-        if decoded.activeAccountID == MailAccount.demoID || decoded.accounts.contains(where: { $0.id == decoded.activeAccountID }) {
-            activeAccountID = decoded.activeAccountID
+        // The stored id is only kept when it still points at a real account.
+        if let stored = decoded.accounts.first(where: { $0.id == decoded.activeAccountID }) {
+            activeAccountID = stored.id
+        } else if let first = decoded.accounts.first {
+            activeAccountID = first.id
         } else {
-            activeAccountID = MailAccount.demoID
+            activeAccountID = MailAccount.noAccountID
         }
         var statuses: [String: AccountSyncStatus] = [:]
         for account in accounts {
@@ -106,7 +105,7 @@ final class MailStore: ObservableObject {
     }
 
     func setActiveAccount(_ id: String) {
-        guard id == MailAccount.demoID || accounts.contains(where: { $0.id == id }) else { return }
+        guard accounts.contains(where: { $0.id == id }) else { return }
         guard id != activeAccountID else { return }
         activeAccountID = id
         selectedFolder = .inbox
@@ -115,10 +114,8 @@ final class MailStore: ObservableObject {
         loadThreads(for: id)
         processDueReminders()
         saveAccountState()
-        if id != MailAccount.demoID {
-            Task { @MainActor [weak self] in
-                await self?.syncActiveAccount()
-            }
+        Task { @MainActor [weak self] in
+            await self?.syncActiveAccount()
         }
     }
 
@@ -202,11 +199,24 @@ final class MailStore: ObservableObject {
         try? FileManager.default.removeItem(at: pendingOpsURL(for: id))
         syncStatuses[id] = nil
         if wasActive {
-            activeAccountID = MailAccount.demoID
-            selectedFolder = .inbox
-            remoteAnalyses = [:]
-            enrichingThreadIDs = []
-            loadThreads(for: MailAccount.demoID)
+            if let next = accounts.first {
+                activeAccountID = next.id
+                selectedFolder = .inbox
+                remoteAnalyses = [:]
+                enrichingThreadIDs = []
+                loadThreads(for: next.id)
+                Task { @MainActor [weak self] in
+                    await self?.syncActiveAccount()
+                }
+            } else {
+                // The last account is gone: the app is empty until a new
+                // account is added.
+                activeAccountID = MailAccount.noAccountID
+                selectedFolder = .inbox
+                remoteAnalyses = [:]
+                enrichingThreadIDs = []
+                loadThreads(for: MailAccount.noAccountID)
+            }
         }
         saveAccountState()
     }
@@ -494,8 +504,7 @@ final class MailStore: ObservableObject {
     }
 
     private func threadsURL(for accountID: String) -> URL {
-        if accountID == MailAccount.demoID { return fileURL }
-        return mailboxesDirectory().appendingPathComponent("\(accountID).json")
+        mailboxesDirectory().appendingPathComponent("\(accountID).json")
     }
 
     private func pendingOpsURL(for accountID: String) -> URL {
@@ -523,14 +532,8 @@ final class MailStore: ObservableObject {
             rebuildCache()
             return
         }
-        if accountID == MailAccount.demoID {
-            threads = SeedData.threads()
-            rebuildCache()
-            save()
-        } else {
-            threads = []
-            rebuildCache()
-        }
+        threads = []
+        rebuildCache()
     }
 
     private func save() {
@@ -1326,22 +1329,6 @@ final class MailStore: ObservableObject {
         let trimmed = subject.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.lowercased().hasPrefix("re:") { return trimmed }
         return "Re: \(trimmed)"
-    }
-
-    func resetDemoMailbox() {
-        for thread in threads where activeAccountID == MailAccount.demoID {
-            ReminderCenter.cancelAll(for: thread.id)
-        }
-        let demoThreads = SeedData.threads()
-        writeThreads(demoThreads, to: fileURL)
-        if activeAccountID == MailAccount.demoID {
-            threads = demoThreads
-            remoteAnalyses = [:]
-            enrichingThreadIDs = []
-            selectedFolder = .inbox
-            rebuildCache()
-            save()
-        }
     }
 
     func clearRemoteAnalyses() {

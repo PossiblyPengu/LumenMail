@@ -17,21 +17,27 @@ struct RootView: View {
     @State private var selectedTab: AppTab = .inbox
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            InboxView()
-                .tabItem { Label("Inbox", systemImage: "tray.fill") }
+        Group {
+            if store.accounts.isEmpty {
+                WelcomeView()
+            } else {
+                TabView(selection: $selectedTab) {
+                    InboxView()
+                        .tabItem { Label("Inbox", systemImage: "tray.fill") }
 
-            AssistantView()
-                .tabItem { Label("Ask", systemImage: "sparkles") }
+                    AssistantView()
+                        .tabItem { Label("Ask", systemImage: "sparkles") }
 
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                    SettingsView()
+                        .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                }
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    await store.quietSyncLoop()
+                }
+            }
         }
         .tint(Theme.accent)
         .calmDisplay()
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await store.quietSyncLoop()
-        }
     }
 }
