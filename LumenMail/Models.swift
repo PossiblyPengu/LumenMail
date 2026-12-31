@@ -59,6 +59,9 @@ struct MailMessage: Codable, Hashable, Identifiable, Sendable {
     var date: Date
     var body: String
     var attachments: [MailAttachment]
+    var rfcMessageID: String? = nil
+    var rfcInReplyTo: String? = nil
+    var rfcReferences: [String]? = nil
 
     init(
         id: String = UUID().uuidString,
@@ -67,7 +70,10 @@ struct MailMessage: Codable, Hashable, Identifiable, Sendable {
         cc: [Person] = [],
         date: Date = Date(),
         body: String,
-        attachments: [MailAttachment] = []
+        attachments: [MailAttachment] = [],
+        rfcMessageID: String? = nil,
+        rfcInReplyTo: String? = nil,
+        rfcReferences: [String]? = nil
     ) {
         self.id = id
         self.from = from
@@ -76,6 +82,9 @@ struct MailMessage: Codable, Hashable, Identifiable, Sendable {
         self.date = date
         self.body = body
         self.attachments = attachments
+        self.rfcMessageID = rfcMessageID
+        self.rfcInReplyTo = rfcInReplyTo
+        self.rfcReferences = rfcReferences
     }
 }
 
@@ -152,6 +161,8 @@ struct EmailThread: Codable, Identifiable, Hashable, Sendable {
     var unread: Bool
     var starred: Bool
     var messages: [MailMessage]
+    var remoteMailbox: String? = nil
+    var accountID: String? = nil
 
     var latestMessage: MailMessage {
         if let message = messages.last { return message }

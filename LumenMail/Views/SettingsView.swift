@@ -95,28 +95,59 @@ struct SettingsView: View {
     }
 
     private var accountCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Account")
-                .font(.headline)
-
-            HStack(spacing: 12) {
-                AvatarView(person: store.me, size: 42)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.me.name)
+        NavigationLink {
+            AccountsView()
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.2")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                    Text("Accounts")
+                        .font(.headline)
                         .foregroundStyle(.primary)
-                    Text(store.me.email)
-                        .font(.footnote)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
-            }
 
-            Text("Sample mailbox on this iPhone.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    AvatarView(person: store.me, size: 42)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.me.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(store.me.email)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                }
+
+                Text(accountSummary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .settingsCard()
+    }
+
+    private var accountSummary: String {
+        if let account = store.activeAccount {
+            let status = store.syncStatus(for: account.id)
+            if status.isSyncing {
+                return "\(account.provider.title) · Syncing quietly…"
+            }
+            if let note = status.note, !note.isEmpty {
+                return "\(account.provider.title) · \(note)"
+            }
+            return "\(account.provider.title) · Quiet sync on this iPhone."
+        }
+        return "Sample mailbox on this iPhone."
     }
 
     private var displayCard: some View {

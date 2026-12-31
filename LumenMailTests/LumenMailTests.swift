@@ -185,4 +185,81 @@ struct LumenMailTests {
         #expect(!AIProviderSettings(baseURL: "not a url", model: "model").isConfigured)
         #expect(!AIProviderSettings(baseURL: "https://lumen-mail-ai.example.workers.dev/v1", model: "").isConfigured)
     }
+
+    @Test func parsesMultipartEmailIntoShortPieces() {
+        let raw = """
+        From: "Priya Raman" <priya@lumen.work>
+        To: Alex Rivera <alex@lumen.mail>
+        Subject: =?UTF-8?B?Q2Fmw6kgbWVldGluZw==?=
+        Date: Tue, 15 Sep 2025 10:00:00 +0000
+        Message-ID: <abc@lumen.work>
+        MIME-Version: 1.0
+        Content-Type: multipart/mixed; boundary="BOUND"
+
+        --BOUND
+        Content-Type: text/plain; charset=utf-8
+        Content-Transfer-Encoding: base64
+
+        SGVsbG8gQWxleCwKCkNhbiB5b3UgcmVwbHkgYnkgRU9EPw==
+        --BOUND
+        Content-Type: application/pdf; name="notes.pdf"
+        Content-Disposition: attachment; filename="notes.pdf"
+        Content-Transfer-Encoding: base64
+
+        JVBERi0xLjQ=
+        --BOUND--
+        """
+        let parsed = MIMEParser.parse(Data(raw.utf8))
+        #expect(parsed.subject == "Café meeting")
+        #expect(parsed.from.name == "Priya Raman")
+        #expect(parsed.from.email == "priya@lumen.work")
+        #expect(parsed.body.contains("Hello Alex"))
+        #expect(parsed.body.contains("reply by EOD"))
+        #expect(parsed.attachments.first?.name == "notes.pdf")
+        #expect(parsed.messageID == "<abc@lumen.work>")
+    }
+
+    @Test func mapsProviderFoldersTidily() {
+        let gmail = IMAPClient.mapFolders([
+            IMAPMailbox(rawName: "INBOX", displayName: "INBOX", flags: []),
+            IMAPMailbox(rawName: "[Gmail]/All Mail", displayName: "[Gmail]/All Mail", flags: ["\\all"]),
+            IMAPMailbox(rawName: "[Gmail]/Sent Mail", displayName: "[Gmail]/Sent Mail", flags: ["\\sent"]),
+            IMAPMailbox(rawName: "[Gmail]/Drafts", displayName: "[Gmail]/Drafts", flags: ["\\drafts"]),
+            IMAPMailbox(rawName: "[Gmail]/Trash", displayName: "[Gmail]/Trash", flags: ["\\trash"])
+        ])
+        #expect(gmail.mailboxes[.inbox] == "INBOX")
+        #expect(gmail.mailboxes[.archive] == "[Gmail]/All Mail")
+        #expect(gmail.archiveIsAllMail)
+        #expect(gmail.mailboxes[.sent] == "[Gmail]/Sent Mail")
+        #expect(gmail.mailboxes[.drafts] == "[Gmail]/Drafts")
+        #expect(gmail.mailboxes[.trash] == "[Gmail]/Trash")
+
+        let icloud = IMAPClient.mapFolders([
+            IMAPMailbox(rawName: "INBOX", displayName: "INBOX", flags: []),
+            IMAPMailbox(rawName: "Sent Messages", displayName: "Sent Messages", flags: ["\\sent"]),
+            IMAPMailbox(rawName: "Archive", displayName: "Archive", flags: ["\\archive"])
+        ])
+        #expect(icloud.mailboxes[.archive] == "Archive")
+        #expect(!icloud.archiveIsAllMail)
+        #expect(icloud.mailboxes[.sent] == "Sent Messages")
+        #expect(IMAPClient.decodeModifiedUTF7("Entw&APw-rfe") == "Entwürfe")
+    }
+
+    @Test func pendingChangesSurviveJSON() throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let op = PendingRemoteOp(
+            kind: .append(folder: .drafts, raw: Data("hello".utf8), flags: ["\\Draft"], date: Date()),
+            threadID: "draft-1"
+        )
+        let data = try encoder.encode([op])
+        let decoded = try decoder.decode([PendingRemoteOp].self, from: data)
+        #expect(decoded.count == 1)
+        #expect(decoded.first?.threadID == "draft-1")
+        #expect(MailProvider.gmail.incomingPreset?.host == "imap.gmail.com")
+        #expect(MailProvider.icloud.outgoingPreset?.security == .startTLS)
+        #expect(MailAccount.demo.mailbox(for: .inbox) == "INBOX")
+    }
 }

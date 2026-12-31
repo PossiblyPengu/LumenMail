@@ -3,7 +3,7 @@
 //  LumenMail
 //
 //  The single source of truth for the mailbox: local persistence, folder
-//  queries, mail actions, and AI enrichment state.
+//  queries, mail actions, account sync, and AI enrichment state.
 //
 
 import Foundation
@@ -14,15 +14,386 @@ final class MailStore: ObservableObject {
     @Published var selectedFolder: MailFolder = .inbox
     @Published private(set) var remoteAnalyses: [String: ThreadAnalysis] = [:]
     @Published private(set) var enrichingThreadIDs: Set<String> = []
+    @Published private(set) var accounts: [MailAccount] = []
+    @Published private(set) var activeAccountID: String = MailAccount.demoID
+    @Published private(set) var syncStatuses: [String: AccountSyncStatus] = [:]
 
-    let me = SeedData.me
+    var me: Person {
+        if let account = activeAccount {
+            return Person(name: account.displayName, email: account.email)
+        }
+        return SeedData.me
+    }
 
     private var analysisCache: [String: ThreadAnalysis] = [:]
     private let fileURL: URL
+    private let accountsFileURL: URL
+    private var pendingOpsByAccount: [String: [PendingRemoteOp]] = [:]
+    private var isPushingPending = false
+    private var isSyncing = false
+
+    private struct AccountsStateFile: Codable {
+        var accounts: [MailAccount]
+        var activeAccountID: String
+    }
 
     init(fileURL: URL? = nil) {
         self.fileURL = fileURL ?? MailStore.defaultFileURL()
-        load()
+        self.accountsFileURL = self.fileURL.deletingLastPathComponent().appendingPathComponent("accounts.json")
+        loadAccountsState()
+        loadThreads(for: activeAccountID)
+    }
+
+    // MARK: - Accounts
+
+    var allAccounts: [MailAccount] {
+        [.demo] + accounts
+    }
+
+    var activeAccount: MailAccount? {
+        accounts.first { $0.id == activeAccountID }
+    }
+
+    var isDemoAccount: Bool {
+        activeAccountID == MailAccount.demoID
+    }
+
+    func syncStatus(for accountID: String) -> AccountSyncStatus {
+        if let status = syncStatuses[accountID] {
+            return status
+        }
+        let saved = accounts.first { $0.id == accountID }?.lastSyncedAt
+        return AccountSyncStatus(isSyncing: false, lastSyncedAt: saved, note: nil)
+    }
+
+    private func loadAccountsState() {
+        guard let data = try? Data(contentsOf: accountsFileURL),
+              let decoded = try? Self.decoder.decode(AccountsStateFile.self, from: data) else {
+            accounts = []
+            activeAccountID = MailAccount.demoID
+            return
+        }
+        accounts = decoded.accounts
+        if decoded.activeAccountID == MailAccount.demoID || decoded.accounts.contains(where: { $0.id == decoded.activeAccountID }) {
+            activeAccountID = decoded.activeAccountID
+        } else {
+            activeAccountID = MailAccount.demoID
+        }
+        var statuses: [String: AccountSyncStatus] = [:]
+        for account in accounts {
+            statuses[account.id] = AccountSyncStatus(isSyncing: false, lastSyncedAt: account.lastSyncedAt, note: nil)
+        }
+        syncStatuses = statuses
+    }
+
+    private func saveAccountState() {
+        do {
+            try FileManager.default.createDirectory(
+                at: accountsFileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let state = AccountsStateFile(accounts: accounts, activeAccountID: activeAccountID)
+            let data = try Self.encoder.encode(state)
+            try data.write(to: accountsFileURL, options: .atomic)
+        } catch {
+            print("LumenMail: could not save accounts — \(error.localizedDescription)")
+        }
+    }
+
+    func setActiveAccount(_ id: String) {
+        guard id == MailAccount.demoID || accounts.contains(where: { $0.id == id }) else { return }
+        guard id != activeAccountID else { return }
+        activeAccountID = id
+        selectedFolder = .inbox
+        remoteAnalyses = [:]
+        enrichingThreadIDs = []
+        loadThreads(for: id)
+        saveAccountState()
+        if id != MailAccount.demoID {
+            Task { @MainActor [weak self] in
+                await self?.syncActiveAccount()
+            }
+        }
+    }
+
+    @MainActor
+    func connectAccount(
+        provider: MailProvider,
+        name: String,
+        email: String,
+        username: String,
+        password: String,
+        incoming: MailServerSettings,
+        outgoing: MailServerSettings
+    ) async throws -> MailAccount {
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let account = MailAccount(
+            id: UUID().uuidString,
+            provider: provider,
+            name: cleanName.isEmpty ? Person.from(email: cleanEmail).name : cleanName,
+            email: cleanEmail,
+            username: cleanUsername.isEmpty ? cleanEmail : cleanUsername,
+            incoming: incoming,
+            outgoing: outgoing,
+            createdAt: Date(),
+            lastSyncedAt: nil,
+            folderMailboxes: nil
+        )
+
+        try await Task.detached(priority: .userInitiated) {
+            try MailSyncService.verify(account: account, password: password)
+        }.value
+
+        try AccountCredentials.save(password, for: account.id)
+
+        accounts.append(account)
+        activeAccountID = account.id
+        selectedFolder = .inbox
+        remoteAnalyses = [:]
+        enrichingThreadIDs = []
+        threads = []
+        rebuildCache()
+        save()
+        saveAccountState()
+        syncStatuses[account.id] = AccountSyncStatus(isSyncing: false, lastSyncedAt: nil, note: nil)
+
+        await syncActiveAccount()
+        return account
+    }
+
+    func removeAccount(_ id: String) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        let wasActive = activeAccountID == id
+        accounts.remove(at: index)
+        AccountCredentials.delete(for: id)
+        pendingOpsByAccount[id] = nil
+        try? FileManager.default.removeItem(at: threadsURL(for: id))
+        try? FileManager.default.removeItem(at: pendingOpsURL(for: id))
+        syncStatuses[id] = nil
+        if wasActive {
+            activeAccountID = MailAccount.demoID
+            selectedFolder = .inbox
+            remoteAnalyses = [:]
+            enrichingThreadIDs = []
+            loadThreads(for: MailAccount.demoID)
+        }
+        saveAccountState()
+    }
+
+    // MARK: - Sync
+
+    @MainActor
+    func quietSyncLoop() async {
+        guard activeAccount != nil || !accounts.isEmpty else { return }
+        await syncActiveAccount()
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000_000)
+            } catch {
+                break
+            }
+            guard !Task.isCancelled else { break }
+            if activeAccount != nil {
+                await syncActiveAccount()
+            }
+        }
+    }
+
+    @MainActor
+    func syncActiveAccount() async {
+        guard let account = activeAccount else { return }
+        guard !isSyncing else { return }
+        guard let password = AccountCredentials.password(for: account.id) else {
+            updateStatus(account.id) { status in
+                status.isSyncing = false
+                status.note = "Password missing. Add the account again."
+            }
+            return
+        }
+
+        isSyncing = true
+        updateStatus(account.id) { $0.isSyncing = true }
+        let ops = pendingOps(for: account.id)
+
+        let result: Result<SyncOutcome, Error> = await Task.detached(priority: .utility) {
+            Result {
+                try MailSyncService.sync(account: account, password: password, pendingOps: ops)
+            }
+        }.value
+
+        isSyncing = false
+
+        switch result {
+        case .success(let outcome):
+            guard accounts.contains(where: { $0.id == account.id }) else { return }
+            let processed = Set(ops.map(\.id))
+            let remaining = pendingOps(for: account.id).filter { !processed.contains($0.id) }
+            setPendingOps(remaining, for: account.id)
+
+            if let index = accounts.firstIndex(where: { $0.id == account.id }) {
+                accounts[index].lastSyncedAt = outcome.syncedAt
+                accounts[index].folderMailboxes = outcome.folderMailboxes
+                saveAccountState()
+            }
+            updateStatus(account.id) { status in
+                status.isSyncing = false
+                status.lastSyncedAt = outcome.syncedAt
+                status.note = nil
+            }
+            if activeAccountID == account.id {
+                let merged = mergeSyncedThreads(server: outcome.threads, existing: threads)
+                threads = merged
+                rebuildCache()
+                save()
+            }
+        case .failure(let error):
+            let message: String
+            if let mailError = error as? MailServiceError, mailError.isOffline {
+                message = "Offline. Showing saved mail."
+            } else {
+                message = error.localizedDescription
+            }
+            updateStatus(account.id) { status in
+                status.isSyncing = false
+                status.note = message
+            }
+        }
+
+        if !pendingOps(for: account.id).isEmpty, activeAccountID == account.id {
+            schedulePendingFlush()
+        }
+        if activeAccountID != account.id, activeAccount != nil {
+            Task { @MainActor [weak self] in
+                await self?.syncActiveAccount()
+            }
+        }
+    }
+
+    private func mergeSyncedThreads(server: [EmailThread], existing: [EmailThread]) -> [EmailThread] {
+        let serverMessageIDsByFolder: [MailFolder: Set<String>] = Dictionary(grouping: server, by: \.folder).mapValues { threads in
+            Set(threads.flatMap { $0.messages.compactMap(\.rfcMessageID) }.map { $0.lowercased() })
+        }
+        let serverThreadIDs = Set(server.map(\.id))
+        var localOnlyByThread: [String: [MailMessage]] = [:]
+        var keptLocalThreads: [EmailThread] = []
+
+        for thread in existing {
+            let serverMessageIDs = serverMessageIDsByFolder[thread.folder] ?? []
+            let locals = thread.messages.filter { message in
+                guard !message.id.hasPrefix("imap-") else { return false }
+                if let rfc = message.rfcMessageID?.lowercased(), serverMessageIDs.contains(rfc) {
+                    return false
+                }
+                return true
+            }
+            guard !locals.isEmpty else { continue }
+            if serverThreadIDs.contains(thread.id) {
+                localOnlyByThread[thread.id, default: []].append(contentsOf: locals)
+            } else if thread.folder == .drafts || thread.folder == .sent {
+                var copy = thread
+                copy.messages = locals
+                keptLocalThreads.append(copy)
+            }
+        }
+
+        var merged = server.map { thread -> EmailThread in
+            guard let locals = localOnlyByThread[thread.id], !locals.isEmpty else { return thread }
+            var existingIDs = Set(thread.messages.compactMap(\.rfcMessageID))
+            var copy = thread
+            for message in locals where message.rfcMessageID == nil || !existingIDs.contains(message.rfcMessageID!) {
+                if let rfc = message.rfcMessageID { existingIDs.insert(rfc) }
+                copy.messages.append(message)
+            }
+            copy.messages.sort { $0.date < $1.date }
+            return copy
+        }
+        merged.append(contentsOf: keptLocalThreads)
+        return merged
+    }
+
+    private func updateStatus(_ accountID: String, _ change: (inout AccountSyncStatus) -> Void) {
+        var status = syncStatus(for: accountID)
+        change(&status)
+        syncStatuses[accountID] = status
+    }
+
+    private func schedulePendingFlush() {
+        guard let account = activeAccount else { return }
+        guard !isSyncing, !isPushingPending else { return }
+        let ops = pendingOps(for: account.id)
+        guard !ops.isEmpty, let password = AccountCredentials.password(for: account.id) else { return }
+
+        isPushingPending = true
+        Task { @MainActor [weak self] in
+            let result: Result<Void, Error> = await Task.detached(priority: .utility) {
+                Result {
+                    try MailSyncService.pushPendingOps(account: account, password: password, ops: ops)
+                }
+            }.value
+            guard let self else { return }
+            self.isPushingPending = false
+            switch result {
+            case .success:
+                let processed = Set(ops.map(\.id))
+                let remaining = self.pendingOps(for: account.id).filter { !processed.contains($0.id) }
+                self.setPendingOps(remaining, for: account.id)
+                self.updateStatus(account.id) { status in
+                    status.note = nil
+                }
+                if !remaining.isEmpty {
+                    self.schedulePendingFlush()
+                }
+            case .failure(let error):
+                if let mailError = error as? MailServiceError, mailError.isOffline {
+                    self.updateStatus(account.id) { status in
+                        status.note = "Offline. Changes will sync later."
+                    }
+                } else {
+                    self.updateStatus(account.id) { status in
+                        status.note = error.localizedDescription
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Pending operations
+
+    private func pendingOps(for accountID: String) -> [PendingRemoteOp] {
+        if let cached = pendingOpsByAccount[accountID] { return cached }
+        guard let data = try? Data(contentsOf: pendingOpsURL(for: accountID)),
+              let decoded = try? Self.decoder.decode([PendingRemoteOp].self, from: data) else {
+            pendingOpsByAccount[accountID] = []
+            return []
+        }
+        pendingOpsByAccount[accountID] = decoded
+        return decoded
+    }
+
+    private func setPendingOps(_ ops: [PendingRemoteOp], for accountID: String) {
+        pendingOpsByAccount[accountID] = ops
+        let url = pendingOpsURL(for: accountID)
+        if ops.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try Self.encoder.encode(ops)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            print("LumenMail: could not save pending changes — \(error.localizedDescription)")
+        }
+    }
+
+    private func enqueueOp(_ op: PendingRemoteOp) {
+        guard let account = activeAccount else { return }
+        var ops = pendingOps(for: account.id)
+        ops.append(op)
+        setPendingOps(ops, for: account.id)
+        schedulePendingFlush()
     }
 
     // MARK: - Persistence
@@ -33,6 +404,19 @@ final class MailStore: ObservableObject {
         return base
             .appendingPathComponent("LumenMail", isDirectory: true)
             .appendingPathComponent("mailbox.json")
+    }
+
+    private func mailboxesDirectory() -> URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("mailboxes", isDirectory: true)
+    }
+
+    private func threadsURL(for accountID: String) -> URL {
+        if accountID == MailAccount.demoID { return fileURL }
+        return mailboxesDirectory().appendingPathComponent("\(accountID).json")
+    }
+
+    private func pendingOpsURL(for accountID: String) -> URL {
+        mailboxesDirectory().appendingPathComponent("pending-\(accountID).json")
     }
 
     private static var encoder: JSONEncoder {
@@ -48,26 +432,36 @@ final class MailStore: ObservableObject {
         return decoder
     }
 
-    private func load() {
-        if let data = try? Data(contentsOf: fileURL),
+    private func loadThreads(for accountID: String) {
+        let url = threadsURL(for: accountID)
+        if let data = try? Data(contentsOf: url),
            let decoded = try? Self.decoder.decode([EmailThread].self, from: data) {
             threads = decoded
             rebuildCache()
             return
         }
-        threads = SeedData.threads()
-        rebuildCache()
-        save()
+        if accountID == MailAccount.demoID {
+            threads = SeedData.threads()
+            rebuildCache()
+            save()
+        } else {
+            threads = []
+            rebuildCache()
+        }
     }
 
     private func save() {
+        writeThreads(threads, to: threadsURL(for: activeAccountID))
+    }
+
+    private func writeThreads(_ list: [EmailThread], to url: URL) {
         do {
             try FileManager.default.createDirectory(
-                at: fileURL.deletingLastPathComponent(),
+                at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            let data = try Self.encoder.encode(threads)
-            try data.write(to: fileURL, options: .atomic)
+            let data = try Self.encoder.encode(list)
+            try data.write(to: url, options: .atomic)
         } catch {
             print("LumenMail: could not save mailbox — \(error.localizedDescription)")
         }
@@ -194,41 +588,88 @@ final class MailStore: ObservableObject {
         save()
     }
 
+    private func remoteUIDs(for thread: EmailThread) -> [UInt32] {
+        thread.messages.compactMap { message in
+            guard message.id.hasPrefix("imap-") else { return nil }
+            return UInt32(message.id.dropFirst(5))
+        }
+    }
+
     func toggleStar(_ id: String) {
         updateThread(id, invalidateRemote: false) { $0.starred.toggle() }
+        if let thread = thread(by: id) {
+            let uids = remoteUIDs(for: thread)
+            if let mailbox = thread.remoteMailbox, !uids.isEmpty {
+                enqueueOp(PendingRemoteOp(kind: .setFlagged(uids: uids, mailbox: mailbox, flagged: thread.starred)))
+            }
+        }
     }
 
     func toggleRead(_ id: String) {
         updateThread(id, invalidateRemote: false) { $0.unread.toggle() }
+        if let thread = thread(by: id) {
+            let uids = remoteUIDs(for: thread)
+            if let mailbox = thread.remoteMailbox, !uids.isEmpty {
+                enqueueOp(PendingRemoteOp(kind: .setSeen(uids: uids, mailbox: mailbox, seen: !thread.unread)))
+            }
+        }
     }
 
     func markRead(_ id: String) {
         guard let thread = thread(by: id), thread.unread else { return }
         updateThread(id, invalidateRemote: false) { $0.unread = false }
+        let uids = remoteUIDs(for: thread)
+        if let mailbox = thread.remoteMailbox, !uids.isEmpty {
+            enqueueOp(PendingRemoteOp(kind: .setSeen(uids: uids, mailbox: mailbox, seen: true)))
+        }
     }
 
     func archive(_ id: String) {
+        guard let thread = thread(by: id) else { return }
+        let uids = remoteUIDs(for: thread)
+        let source = thread.remoteMailbox
         updateThread(id) {
             $0.folder = .archive
             $0.unread = false
         }
+        if let source, !uids.isEmpty {
+            enqueueOp(PendingRemoteOp(kind: .move(uids: uids, from: source, toFolder: .archive)))
+        }
     }
 
     func moveToTrash(_ id: String) {
+        guard let thread = thread(by: id) else { return }
+        let uids = remoteUIDs(for: thread)
+        let source = thread.remoteMailbox
         updateThread(id) {
             $0.folder = .trash
             $0.unread = false
         }
+        if let source, !uids.isEmpty {
+            enqueueOp(PendingRemoteOp(kind: .move(uids: uids, from: source, toFolder: .trash)))
+        }
     }
 
     func restoreToInbox(_ id: String) {
+        guard let thread = thread(by: id) else { return }
+        let uids = remoteUIDs(for: thread)
+        let source = thread.remoteMailbox
         updateThread(id) {
             $0.folder = .inbox
             $0.unread = false
         }
+        if let source, !uids.isEmpty {
+            enqueueOp(PendingRemoteOp(kind: .move(uids: uids, from: source, toFolder: .inbox)))
+        }
     }
 
     func deleteForever(_ id: String) {
+        if let thread = thread(by: id) {
+            let uids = remoteUIDs(for: thread)
+            if let mailbox = thread.remoteMailbox, !uids.isEmpty {
+                enqueueOp(PendingRemoteOp(kind: .delete(uids: uids, mailbox: mailbox)))
+            }
+        }
         threads.removeAll { $0.id == id }
         analysisCache[id] = nil
         if remoteAnalyses[id] != nil {
@@ -256,37 +697,120 @@ final class MailStore: ObservableObject {
         let cleanSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalSubject = cleanSubject.isEmpty ? "Untitled draft" : cleanSubject
+        let realAccount = activeAccount
 
+        var oldDraftUIDs: [UInt32] = []
+        var oldDraftMailbox: String?
+        var previousDraftMessageID: String?
+        let editingExistingDraft = threadID.flatMap { thread(by: $0) }.map { $0.folder == .drafts } ?? false
         if let threadID, let existing = thread(by: threadID), existing.folder == .drafts {
+            oldDraftUIDs = remoteUIDs(for: existing)
+            oldDraftMailbox = existing.remoteMailbox
+            previousDraftMessageID = existing.messages.last?.rfcMessageID
+        }
+
+        let draftID: String
+        if let threadID, let existing = thread(by: threadID), existing.folder == .drafts {
+            draftID = threadID
             updateThread(threadID) { thread in
                 thread.subject = finalSubject
                 thread.unread = false
                 if thread.messages.isEmpty {
-                    thread.messages = [MailMessage(from: self.me, to: recipients, date: Date(), body: cleanBody)]
+                    thread.messages = [
+                        MailMessage(
+                            id: "draft-\(UUID().uuidString)",
+                            from: self.me,
+                            to: recipients,
+                            date: Date(),
+                            body: cleanBody,
+                            rfcMessageID: realAccount == nil ? nil : Self.makeMessageID(email: self.me.email)
+                        )
+                    ]
                 } else {
                     let last = thread.messages.count - 1
-                    thread.messages[last].from = self.me
-                    thread.messages[last].to = recipients
-                    thread.messages[last].date = Date()
-                    thread.messages[last].body = cleanBody
+                    var message = thread.messages[last]
+                    if realAccount != nil, message.id.hasPrefix("imap-") {
+                        message.id = "draft-\(UUID().uuidString)"
+                    }
+                    message.from = self.me
+                    message.to = recipients
+                    message.date = Date()
+                    message.body = cleanBody
+                    if realAccount != nil, message.rfcMessageID == nil {
+                        message.rfcMessageID = Self.makeMessageID(email: self.me.email)
+                    }
+                    thread.messages[last] = message
                 }
             }
-            return threadID
+            _ = existing
+        } else {
+            draftID = "draft-\(UUID().uuidString)"
+            let thread = EmailThread(
+                id: draftID,
+                folder: .drafts,
+                subject: finalSubject,
+                unread: false,
+                starred: false,
+                messages: [
+                    MailMessage(
+                        id: "draft-\(UUID().uuidString)",
+                        from: me,
+                        to: recipients,
+                        date: Date(),
+                        body: cleanBody,
+                        rfcMessageID: realAccount == nil ? nil : Self.makeMessageID(email: me.email)
+                    )
+                ]
+            )
+            threads.append(thread)
+            analysisCache[draftID] = Analyzer.analyzeThread(thread, me: me)
+            save()
         }
 
-        let id = "draft-\(UUID().uuidString)"
-        let thread = EmailThread(
-            id: id,
-            folder: .drafts,
-            subject: finalSubject,
-            unread: false,
-            starred: false,
-            messages: [MailMessage(from: me, to: recipients, date: Date(), body: cleanBody)]
+        if realAccount != nil {
+            if let oldDraftMailbox, !oldDraftUIDs.isEmpty {
+                enqueueOp(PendingRemoteOp(kind: .delete(uids: oldDraftUIDs, mailbox: oldDraftMailbox), threadID: draftID))
+            } else if editingExistingDraft, let previousDraftMessageID {
+                enqueueOp(PendingRemoteOp(kind: .deleteDraftMessageID(previousDraftMessageID), threadID: draftID))
+            }
+            if let draftThread = thread(by: draftID), let message = draftThread.messages.last {
+                let raw = draftRawData(thread: draftThread, message: message, recipients: recipients, subject: finalSubject, body: cleanBody)
+                let appendOp = PendingRemoteOp(
+                    kind: .append(folder: .drafts, raw: raw, flags: ["\\Draft", "\\Seen"], date: message.date),
+                    threadID: draftID
+                )
+                replaceDraftAppend(appendOp)
+            }
+        }
+        return draftID
+    }
+
+    private func replaceDraftAppend(_ op: PendingRemoteOp) {
+        guard let account = activeAccount else { return }
+        var ops = pendingOps(for: account.id)
+        ops.removeAll { existing in
+            guard existing.threadID == op.threadID else { return false }
+            if case .append(.drafts, _, _, _) = existing.kind { return true }
+            return false
+        }
+        ops.append(op)
+        setPendingOps(ops, for: account.id)
+        schedulePendingFlush()
+    }
+
+    private func draftRawData(thread: EmailThread, message: MailMessage, recipients: [Person], subject: String, body: String) -> Data {
+        let mail = OutgoingMail(
+            fromName: me.name,
+            fromEmail: me.email,
+            recipients: recipients,
+            subject: subject.isEmpty ? "Untitled draft" : subject,
+            body: body,
+            date: message.date,
+            messageID: message.rfcMessageID ?? Self.makeMessageID(email: me.email),
+            inReplyTo: nil,
+            references: []
         )
-        threads.append(thread)
-        analysisCache[id] = Analyzer.analyzeThread(thread, me: me)
-        save()
-        return id
+        return SMTPMessageBuilder.build(mail)
     }
 
     func sendDraft(threadID: String, to recipients: [Person], subject: String, body: String) {
@@ -301,10 +825,15 @@ final class MailStore: ObservableObject {
                 thread.messages = [MailMessage(from: self.me, to: recipients, date: Date(), body: cleanBody)]
             } else {
                 let last = thread.messages.count - 1
-                thread.messages[last].from = self.me
-                thread.messages[last].to = recipients
-                thread.messages[last].date = Date()
-                thread.messages[last].body = cleanBody
+                var message = thread.messages[last]
+                if self.activeAccount != nil, message.id.hasPrefix("imap-") {
+                    message.id = "sent-\(UUID().uuidString)"
+                }
+                message.from = self.me
+                message.to = recipients
+                message.date = Date()
+                message.body = cleanBody
+                thread.messages[last] = message
             }
         }
     }
@@ -329,13 +858,201 @@ final class MailStore: ObservableObject {
         return id
     }
 
+    // MARK: - Delivering new mail and replies
+
+    @MainActor
+    func deliverNew(to recipients: [Person], subject: String, body: String) async -> String? {
+        guard let account = activeAccount else {
+            _ = sendNew(to: recipients, subject: subject, body: body)
+            return nil
+        }
+        return await deliver(account: account, kind: .new, threadID: nil, recipients: recipients, subject: subject, body: body)
+    }
+
+    @MainActor
+    func deliverReply(threadID: String, to recipients: [Person], body: String) async -> String? {
+        guard let account = activeAccount else {
+            sendReply(threadID: threadID, to: recipients, body: body)
+            return nil
+        }
+        return await deliver(account: account, kind: .reply, threadID: threadID, recipients: recipients, subject: "", body: body)
+    }
+
+    @MainActor
+    func deliverDraft(threadID: String, to recipients: [Person], subject: String, body: String) async -> String? {
+        guard let account = activeAccount else {
+            sendDraft(threadID: threadID, to: recipients, subject: subject, body: body)
+            return nil
+        }
+        return await deliver(account: account, kind: .draft, threadID: threadID, recipients: recipients, subject: subject, body: body)
+    }
+
+    private enum DeliveryKind {
+        case new
+        case reply
+        case draft
+    }
+
+    @MainActor
+    private func deliver(
+        account: MailAccount,
+        kind: DeliveryKind,
+        threadID: String?,
+        recipients: [Person],
+        subject: String,
+        body: String
+    ) async -> String? {
+        let cleanBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !recipients.isEmpty else { return "Add at least one valid recipient." }
+        guard !cleanBody.isEmpty else { return "Write a message before sending." }
+        guard let password = AccountCredentials.password(for: account.id) else {
+            return "The password for this account is missing. Add the account again."
+        }
+
+        var outgoingSubject = cleanSubject
+        var inReplyTo: String?
+        var references: [String] = []
+        var oldDraftUIDs: [UInt32] = []
+        var oldDraftMailbox: String?
+        var oldDraftMessageID: String?
+
+        if let threadID, let thread = thread(by: threadID) {
+            switch kind {
+            case .reply:
+                outgoingSubject = Self.replySubject(thread.subject)
+                if let parent = thread.messages.last(where: { $0.rfcMessageID != nil }) {
+                    let parentID = parent.rfcMessageID
+                    inReplyTo = parentID
+                    var refs = parent.rfcReferences ?? []
+                    if let parentID, !refs.contains(parentID) { refs.append(parentID) }
+                    references = refs
+                }
+            case .draft:
+                oldDraftUIDs = remoteUIDs(for: thread)
+                oldDraftMailbox = thread.remoteMailbox
+                oldDraftMessageID = thread.messages.last?.rfcMessageID
+            case .new:
+                break
+            }
+        }
+
+        let now = Date()
+        let messageID = Self.makeMessageID(email: account.email)
+        let outgoing = OutgoingMail(
+            fromName: me.name,
+            fromEmail: account.email,
+            recipients: recipients,
+            subject: outgoingSubject.isEmpty ? "(No subject)" : outgoingSubject,
+            body: cleanBody,
+            date: now,
+            messageID: messageID,
+            inReplyTo: inReplyTo,
+            references: references
+        )
+
+        let result: Result<SendOutcome, Error> = await Task.detached(priority: .userInitiated) {
+            Result {
+                try MailSyncService.send(account: account, password: password, mail: outgoing)
+            }
+        }.value
+
+        switch result {
+        case .success:
+            break
+        case .failure(let error):
+            return error.localizedDescription
+        }
+
+        let localMessage = MailMessage(
+            id: "local-\(UUID().uuidString)",
+            from: me,
+            to: recipients,
+            date: now,
+            body: cleanBody,
+            rfcMessageID: messageID,
+            rfcInReplyTo: inReplyTo,
+            rfcReferences: references
+        )
+
+        switch kind {
+        case .new:
+            let id = "sent-\(UUID().uuidString)"
+            let thread = EmailThread(
+                id: id,
+                folder: .sent,
+                subject: outgoingSubject.isEmpty ? "(No subject)" : outgoingSubject,
+                unread: false,
+                starred: false,
+                messages: [localMessage]
+            )
+            threads.append(thread)
+            analysisCache[id] = Analyzer.analyzeThread(thread, me: me)
+            save()
+
+        case .reply:
+            guard let threadID else { return nil }
+            updateThread(threadID) { thread in
+                let fallback = thread.replyRecipient(me: self.me)
+                var message = localMessage
+                if message.to.isEmpty { message.to = [fallback] }
+                thread.messages.append(message)
+                thread.unread = false
+            }
+
+        case .draft:
+            guard let threadID else { return nil }
+            var newMessage = localMessage
+            newMessage.id = "sent-\(UUID().uuidString)"
+            updateThread(threadID) { thread in
+                thread.folder = .sent
+                thread.subject = outgoingSubject.isEmpty ? "(No subject)" : outgoingSubject
+                thread.unread = false
+                if thread.messages.isEmpty {
+                    thread.messages = [newMessage]
+                } else {
+                    thread.messages[thread.messages.count - 1] = newMessage
+                }
+            }
+            if let account = activeAccount {
+                let filtered = pendingOps(for: account.id).filter { op in
+                    guard op.threadID == threadID else { return true }
+                    if case .append(.drafts, _, _, _) = op.kind { return false }
+                    return true
+                }
+                setPendingOps(filtered, for: account.id)
+            }
+            if let oldDraftMailbox, !oldDraftUIDs.isEmpty {
+                enqueueOp(PendingRemoteOp(kind: .delete(uids: oldDraftUIDs, mailbox: oldDraftMailbox), threadID: threadID))
+            } else if let oldDraftMessageID {
+                enqueueOp(PendingRemoteOp(kind: .deleteDraftMessageID(oldDraftMessageID), threadID: threadID))
+            }
+        }
+        return nil
+    }
+
+    private static func makeMessageID(email: String) -> String {
+        let domain = email.split(separator: "@").last.map(String.init) ?? "lumenmail.local"
+        return "<\(UUID().uuidString.lowercased())@\(domain)>"
+    }
+
+    private static func replySubject(_ subject: String) -> String {
+        let trimmed = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("re:") { return trimmed }
+        return "Re: \(trimmed)"
+    }
+
     func resetDemoMailbox() {
-        threads = SeedData.threads()
-        remoteAnalyses = [:]
-        enrichingThreadIDs = []
-        selectedFolder = .inbox
-        rebuildCache()
-        save()
+        let demoThreads = SeedData.threads()
+        writeThreads(demoThreads, to: fileURL)
+        if activeAccountID == MailAccount.demoID {
+            threads = demoThreads
+            remoteAnalyses = [:]
+            enrichingThreadIDs = []
+            selectedFolder = .inbox
+            rebuildCache()
+            save()
+        }
     }
 
     func clearRemoteAnalyses() {

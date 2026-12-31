@@ -34,6 +34,12 @@ struct InboxView: View {
                     showMoreReplies = false
                     showCanWait = false
                 }
+                .onChange(of: store.activeAccountID) { _, _ in
+                    path = []
+                    searchText = ""
+                    showMoreReplies = false
+                    showCanWait = false
+                }
             }
             .navigationTitle(store.selectedFolder.title)
             .navigationBarTitleDisplayMode(.large)
@@ -59,11 +65,25 @@ struct InboxView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Menu {
-                ForEach(MailFolder.allCases) { folder in
-                    Button {
-                        store.selectedFolder = folder
-                    } label: {
-                        Label(folder.title, systemImage: folder.icon)
+                Section("Folders") {
+                    ForEach(MailFolder.allCases) { folder in
+                        Button {
+                            store.selectedFolder = folder
+                        } label: {
+                            Label(folder.title, systemImage: folder.icon)
+                        }
+                    }
+                }
+                Section("Accounts") {
+                    ForEach(store.allAccounts) { account in
+                        Button {
+                            store.setActiveAccount(account.id)
+                        } label: {
+                            Label(
+                                account.isDemo ? "Sample mailbox" : "\(account.displayName) · \(account.provider.title)",
+                                systemImage: account.id == store.activeAccountID ? "checkmark" : account.provider.icon
+                            )
+                        }
                     }
                 }
             } label: {

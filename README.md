@@ -19,7 +19,8 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 - **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.
 - **Ask Lumen** — three one-tap questions ("Catch me up", "What needs a reply?", "What can wait?"), plain-language inbox search, and conversational follow-ups like "Tell me more about the first one" or "What should I say?" using the earlier messages.
 - **Calm display** — Settings → Calm display adjusts text size, a softer low-contrast palette, animations, counts, and how many emails show before Show more. Choices apply across the app and are saved between launches.
-- **Local persistence** — the sample mailbox and every change are saved as JSON in Application Support.
+- **Accounts** — Settings → Accounts connects Gmail, iCloud, Outlook, or a custom IMAP/SMTP server using an app password. The sample mailbox stays as a demo account. Mail syncs quietly on launch and while the app is open, with no badges or unread counts; cached mail stays readable offline, offline changes queue for the next sync, and sent mail goes out over SMTP.
+- **Local persistence** — each mailbox is saved on this iPhone as JSON in Application Support, with account passwords in the keychain.
 - **No keys required** — real AI runs free: Apple Intelligence on the iPhone when available, and your own Cloudflare Worker (Workers AI) when connected. The built-in rules are the last fallback.
 
 ## How the AI works

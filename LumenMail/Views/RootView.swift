@@ -12,6 +12,8 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
+    @EnvironmentObject private var store: MailStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .inbox
 
     var body: some View {
@@ -27,5 +29,9 @@ struct RootView: View {
         }
         .tint(Theme.accent)
         .calmDisplay()
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await store.quietSyncLoop()
+        }
     }
 }

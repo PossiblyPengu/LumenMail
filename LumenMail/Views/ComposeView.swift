@@ -35,7 +35,7 @@ struct ComposeConfig: Identifiable {
         let latest = thread.latestMessage
         return ComposeConfig(
             kind: .draft(threadID: thread.id),
-            recipients: latest.to.filter { $0.id != SeedData.me.id },
+            recipients: latest.to.filter { $0.id != latest.from.id },
             subject: thread.subject,
             body: latest.body
         )
@@ -58,6 +58,7 @@ struct ComposeView: View {
     @State private var subjectText: String
     @State private var bodyText: String
     @State private var isWorking = false
+    @State private var isSending = false
     @State private var workingAction: WorkingAction?
     @State private var warning: String?
     @State private var validationMessage: String?
@@ -107,7 +108,7 @@ struct ComposeView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
-            .interactiveDismissDisabled(isWorking)
+            .interactiveDismissDisabled(isWorking || isSending)
         }
         .calmDisplay()
     }
@@ -118,13 +119,13 @@ struct ComposeView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button("Cancel") { dismiss() }
-                .disabled(isWorking)
+                .disabled(isWorking || isSending)
         }
         ToolbarItem(placement: .confirmationAction) {
             Button {
                 send()
             } label: {
-                if isWorking {
+                if isSending || isWorking {
                     ProgressView()
                 } else {
                     Text("Send").fontWeight(.semibold)
@@ -209,7 +210,7 @@ struct ComposeView: View {
                     .foregroundStyle(Theme.accent)
             }
             .buttonStyle(.plain)
-            .disabled(isWorking)
+            .disabled(isWorking || isSending)
             Spacer()
         }
         .padding(.horizontal, 4)
@@ -260,7 +261,7 @@ struct ComposeView: View {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(isWorking)
+            .disabled(isWorking || isSending)
 
             if !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 HStack(spacing: 8) {
@@ -301,7 +302,7 @@ struct ComposeView: View {
             .overlay(Capsule().stroke(Theme.aiStroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .disabled(isWorking)
+        .disabled(isWorking || isSending)
     }
 
     // MARK: - Derived values
@@ -346,6 +347,7 @@ struct ComposeView: View {
         !recipients.isEmpty
             && !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isWorking
+            && !isSending
     }
 
     private var aiDraftTitle: String {
@@ -474,15 +476,29 @@ struct ComposeView: View {
             validationMessage = "Write a message before sending."
             return
         }
+        guard !isSending else { return }
 
-        switch config.kind {
-        case .new:
-            store.sendNew(to: recipients, subject: subjectText, body: cleanBody)
-        case .reply(let threadID):
-            store.sendReply(threadID: threadID, to: recipients, body: cleanBody)
-        case .draft(let threadID):
-            store.sendDraft(threadID: threadID, to: recipients, subject: subjectText, body: cleanBody)
+        let recipientList = recipients
+        let cleanSubject = subjectText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind = config.kind
+        isSending = true
+
+        Task { @MainActor in
+            let error: String?
+            switch kind {
+            case .new:
+                error = await store.deliverNew(to: recipientList, subject: cleanSubject, body: cleanBody)
+            case .reply(let threadID):
+                error = await store.deliverReply(threadID: threadID, to: recipientList, body: cleanBody)
+            case .draft(let threadID):
+                error = await store.deliverDraft(threadID: threadID, to: recipientList, subject: cleanSubject, body: cleanBody)
+            }
+            isSending = false
+            if let error {
+                validationMessage = error
+            } else {
+                dismiss()
+            }
         }
-        dismiss()
     }
 }
