@@ -15,6 +15,7 @@ A calm, simple email app for people with ADHD and autism. Every screen is built 
 - **Calm inbox** — one "Start here" email, up to three more that need a reply, and a folded "Can wait" section.
 - **In short** — each incoming email gets a detailed summary that keeps the key facts and asks, one next step, a deadline when there is one, and three quick replies. The full email is always shown, with the summary in a pop-up at the bottom next to "What does this mean?".
 - **Focus mode** — open any email in a distraction-free full-screen view with only the short version, one next step, and a Reply button. Done returns to the inbox without marking the email read or archiving it.
+- **Snooze and gentle reminders** — snooze any conversation from its action menu until later today, tomorrow, next week, or a chosen time. Snoozed mail waits in the Snoozed folder and returns to the inbox quietly, with optional local notifications; sent mail can get a single quiet follow-up reminder when no reply has arrived.
 - **What does this mean?** — one tap in an email explains the sender's likely intent and tone in two or three short sentences, points out any indirect ask or social cue, and says clearly whether a reply is expected.
 - **Threads and folders** — Inbox, Starred, Sent, Drafts, Archive, and Trash, with search, swipe actions, and a simple detail view.
 - **Compose and reply** — short AI drafts, tone controls (Shorter, Friendlier, Formal), save draft, and send.

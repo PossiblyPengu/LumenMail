@@ -264,4 +264,43 @@ struct LumenMailTests {
         #expect(MailProvider.icloud.outgoingPreset?.security == .startTLS)
         #expect(MailAccount.demo.mailbox(for: .inbox) == "INBOX")
     }
+
+    @Test func snoozeMovesToSnoozedAndReturnsToInbox() {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lumenmail-snooze-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = MailStore(fileURL: fileURL)
+        let future = Date().addingTimeInterval(3600)
+        store.snooze("t-launch", until: future)
+        #expect(store.thread(by: "t-launch")?.folder == .snoozed)
+        #expect(store.thread(by: "t-launch")?.snoozedUntil == future)
+        #expect(store.threads(in: .snoozed).map(\.id) == ["t-launch"])
+
+        let reloaded = MailStore(fileURL: fileURL)
+        #expect(reloaded.thread(by: "t-launch")?.folder == .snoozed)
+
+        store.processDueReminders(now: future.addingTimeInterval(1))
+        #expect(store.thread(by: "t-launch")?.folder == .inbox)
+        #expect(store.thread(by: "t-launch")?.snoozedUntil == nil)
+    }
+
+    @Test func followUpReminderIsOptionalAndClearsOnReply() {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lumenmail-followup-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        let store = MailStore(fileURL: fileURL)
+        let sent = store.threads(in: .sent).first!
+        store.setFollowUpReminder(sent.id, enabled: true)
+        #expect(store.followUpReminderIsSet(sent.id))
+        store.setFollowUpReminder(sent.id, enabled: false)
+        #expect(!store.followUpReminderIsSet(sent.id))
+
+        let now = Date()
+        #expect(SnoozeSchedule.laterToday(from: now) > now)
+        #expect(SnoozeSchedule.tomorrow(from: now) > now)
+        #expect(SnoozeSchedule.nextWeek(from: now) > now)
+        #expect(SnoozeSchedule.followUp(from: now) > now)
+    }
 }

@@ -291,6 +291,18 @@ struct InboxView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+        } else if thread.folder == .snoozed {
+            Button {
+                Calm.animate { store.unsnooze(thread.id) }
+            } label: {
+                Label("Inbox", systemImage: "tray.and.arrow.down")
+            }
+            .tint(Theme.accent)
+            Button(role: .destructive) {
+                Calm.animate { store.moveToTrash(thread.id) }
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
         } else {
             if thread.folder == .archive {
                 Button {

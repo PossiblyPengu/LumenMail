@@ -11,6 +11,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var store: MailStore
     @AppStorage("ai.useCloud") private var useCloud: Bool = true
+    @AppStorage(ReminderKeys.notificationsEnabled) private var remindersEnabled: Bool = true
 
     @State private var cloudURL = ""
     @State private var model = ""
@@ -26,6 +27,7 @@ struct SettingsView: View {
                         hero
                         accountCard
                         displayCard
+                        remindersCard
                         cloudCard
                         mailboxCard
                         footer
@@ -51,6 +53,9 @@ struct SettingsView: View {
                 if !newValue {
                     store.clearRemoteAnalyses()
                 }
+            }
+            .onChange(of: remindersEnabled) { _, newValue in
+                store.updateNotificationSetting(enabled: newValue)
             }
             .confirmationDialog("Reset the sample mailbox?", isPresented: $showResetConfirm, titleVisibility: .visible) {
                 Button("Reset", role: .destructive) {
@@ -180,6 +185,38 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .settingsCard()
+    }
+
+    private var remindersCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "bell")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Gentle reminders")
+                    .font(.headline)
+                Spacer()
+            }
+
+            Toggle(isOn: $remindersEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Local notifications")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("Quiet notices when snoozed mail returns or a follow-up is due. No badges.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Theme.accent)
+
+            Text("Set a follow-up from a sent email's menu.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         .settingsCard()
     }
 

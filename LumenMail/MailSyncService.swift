@@ -289,7 +289,7 @@ enum MailSyncService {
             switch folder {
             case .inbox, .archive:
                 unread = sorted.contains { !$0.fetched.flags.contains("\\seen") }
-            case .sent, .drafts, .trash, .starred:
+            case .sent, .drafts, .trash, .starred, .snoozed:
                 unread = false
             }
             let starred = sorted.contains { $0.fetched.flags.contains("\\flagged") }

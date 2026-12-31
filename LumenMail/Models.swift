@@ -91,6 +91,7 @@ struct MailMessage: Codable, Hashable, Identifiable, Sendable {
 enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
     case inbox
     case starred
+    case snoozed
     case sent
     case drafts
     case archive
@@ -102,6 +103,7 @@ enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .inbox: return "Inbox"
         case .starred: return "Starred"
+        case .snoozed: return "Snoozed"
         case .sent: return "Sent"
         case .drafts: return "Drafts"
         case .archive: return "Archive"
@@ -113,6 +115,7 @@ enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .inbox: return "tray"
         case .starred: return "star"
+        case .snoozed: return "clock"
         case .sent: return "paperplane"
         case .drafts: return "doc.text"
         case .archive: return "archivebox"
@@ -124,6 +127,7 @@ enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .inbox: return "envelope.open"
         case .starred: return "star"
+        case .snoozed: return "moon.zzz"
         case .sent: return "paperplane"
         case .drafts: return "square.and.pencil"
         case .archive: return "archivebox"
@@ -135,6 +139,7 @@ enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .inbox: return "No mail"
         case .starred: return "No starred mail"
+        case .snoozed: return "Nothing snoozed"
         case .sent: return "Nothing sent yet"
         case .drafts: return "No drafts"
         case .archive: return "Nothing archived"
@@ -146,6 +151,7 @@ enum MailFolder: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .inbox: return "New mail will show up here."
         case .starred: return "Star messages you want to find later."
+        case .snoozed: return "Emails you snooze wait here."
         case .sent: return "Messages you send show up here."
         case .drafts: return "Drafts you save show up here."
         case .archive: return "Archived mail shows up here."
@@ -163,6 +169,9 @@ struct EmailThread: Codable, Identifiable, Hashable, Sendable {
     var messages: [MailMessage]
     var remoteMailbox: String? = nil
     var accountID: String? = nil
+    var snoozedUntil: Date? = nil
+    var followUpReminderAt: Date? = nil
+    var followUpSentAt: Date? = nil
 
     var latestMessage: MailMessage {
         if let message = messages.last { return message }

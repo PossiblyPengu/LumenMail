@@ -42,6 +42,7 @@ final class MailStore: ObservableObject {
         self.accountsFileURL = self.fileURL.deletingLastPathComponent().appendingPathComponent("accounts.json")
         loadAccountsState()
         loadThreads(for: activeAccountID)
+        processDueReminders()
     }
 
     // MARK: - Accounts
@@ -108,6 +109,7 @@ final class MailStore: ObservableObject {
         remoteAnalyses = [:]
         enrichingThreadIDs = []
         loadThreads(for: id)
+        processDueReminders()
         saveAccountState()
         if id != MailAccount.demoID {
             Task { @MainActor [weak self] in
@@ -166,6 +168,9 @@ final class MailStore: ObservableObject {
     func removeAccount(_ id: String) {
         guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
         let wasActive = activeAccountID == id
+        if wasActive {
+            for thread in threads { ReminderCenter.cancelAll(for: thread.id) }
+        }
         accounts.remove(at: index)
         AccountCredentials.delete(for: id)
         pendingOpsByAccount[id] = nil
@@ -186,17 +191,23 @@ final class MailStore: ObservableObject {
 
     @MainActor
     func quietSyncLoop() async {
-        guard activeAccount != nil || !accounts.isEmpty else { return }
-        await syncActiveAccount()
+        processDueReminders()
+        let hasRealMail = activeAccount != nil || !accounts.isEmpty
+        if hasRealMail {
+            await syncActiveAccount()
+        }
+        var lastSync = Date()
         while !Task.isCancelled {
             do {
-                try await Task.sleep(nanoseconds: 300_000_000_000)
+                try await Task.sleep(nanoseconds: 30_000_000_000)
             } catch {
                 break
             }
             guard !Task.isCancelled else { break }
-            if activeAccount != nil {
+            processDueReminders()
+            if hasRealMail, activeAccount != nil, Date().timeIntervalSince(lastSync) >= 300 {
                 await syncActiveAccount()
+                lastSync = Date()
             }
         }
     }
@@ -247,6 +258,7 @@ final class MailStore: ObservableObject {
                 threads = merged
                 rebuildCache()
                 save()
+                processDueReminders()
             }
         case .failure(let error):
             let message: String
@@ -272,14 +284,22 @@ final class MailStore: ObservableObject {
     }
 
     private func mergeSyncedThreads(server: [EmailThread], existing: [EmailThread]) -> [EmailThread] {
+        let now = Date()
+        let snoozedThreads = existing.filter { thread in
+            thread.folder == .snoozed && (thread.snoozedUntil ?? .distantFuture) > now
+        }
+        let snoozedIDs = Set(snoozedThreads.map(\.id))
+        let followUps = existing.filter { $0.folder == .sent && $0.followUpReminderAt != nil }
+
         let serverMessageIDsByFolder: [MailFolder: Set<String>] = Dictionary(grouping: server, by: \.folder).mapValues { threads in
             Set(threads.flatMap { $0.messages.compactMap(\.rfcMessageID) }.map { $0.lowercased() })
         }
-        let serverThreadIDs = Set(server.map(\.id))
+        let serverThreadIDs = Set(server.map(\.id)).subtracting(snoozedIDs)
         var localOnlyByThread: [String: [MailMessage]] = [:]
         var keptLocalThreads: [EmailThread] = []
 
         for thread in existing {
+            if thread.folder == .snoozed { continue }
             let serverMessageIDs = serverMessageIDsByFolder[thread.folder] ?? []
             let locals = thread.messages.filter { message in
                 guard !message.id.hasPrefix("imap-") else { return false }
@@ -298,18 +318,34 @@ final class MailStore: ObservableObject {
             }
         }
 
-        var merged = server.map { thread -> EmailThread in
-            guard let locals = localOnlyByThread[thread.id], !locals.isEmpty else { return thread }
-            var existingIDs = Set(thread.messages.compactMap(\.rfcMessageID))
+        var merged = server.filter { !snoozedIDs.contains($0.id) }.map { thread -> EmailThread in
             var copy = thread
-            for message in locals where message.rfcMessageID == nil || !existingIDs.contains(message.rfcMessageID!) {
-                if let rfc = message.rfcMessageID { existingIDs.insert(rfc) }
-                copy.messages.append(message)
+            if let locals = localOnlyByThread[thread.id], !locals.isEmpty {
+                var existingIDs = Set(copy.messages.compactMap(\.rfcMessageID))
+                for message in locals where message.rfcMessageID == nil || !existingIDs.contains(message.rfcMessageID!) {
+                    if let rfc = message.rfcMessageID { existingIDs.insert(rfc) }
+                    copy.messages.append(message)
+                }
+                copy.messages.sort { $0.date < $1.date }
             }
-            copy.messages.sort { $0.date < $1.date }
+            if copy.folder == .sent, copy.followUpReminderAt == nil {
+                let key = MailSyncService.normalizedSubject(copy.subject)
+                if let match = followUps.first(where: { MailSyncService.normalizedSubject($0.subject) == key }) {
+                    copy.followUpReminderAt = match.followUpReminderAt
+                    copy.followUpSentAt = match.followUpSentAt
+                    if match.id != copy.id {
+                        ReminderCenter.cancelFollowUp(threadID: match.id)
+                        if let follow = copy.followUpReminderAt, follow > now {
+                            let recipient = copy.messages.last?.to.first?.name ?? copy.counterpart(me: me).name
+                            ReminderCenter.scheduleFollowUp(threadID: copy.id, at: follow, recipient: recipient, subject: copy.subject)
+                        }
+                    }
+                }
+            }
             return copy
         }
         merged.append(contentsOf: keptLocalThreads)
+        merged.append(contentsOf: snoozedThreads)
         return merged
     }
 
@@ -628,9 +664,13 @@ final class MailStore: ObservableObject {
         guard let thread = thread(by: id) else { return }
         let uids = remoteUIDs(for: thread)
         let source = thread.remoteMailbox
+        ReminderCenter.cancelAll(for: id)
         updateThread(id) {
             $0.folder = .archive
             $0.unread = false
+            $0.snoozedUntil = nil
+            $0.followUpReminderAt = nil
+            $0.followUpSentAt = nil
         }
         if let source, !uids.isEmpty {
             enqueueOp(PendingRemoteOp(kind: .move(uids: uids, from: source, toFolder: .archive)))
@@ -641,9 +681,13 @@ final class MailStore: ObservableObject {
         guard let thread = thread(by: id) else { return }
         let uids = remoteUIDs(for: thread)
         let source = thread.remoteMailbox
+        ReminderCenter.cancelAll(for: id)
         updateThread(id) {
             $0.folder = .trash
             $0.unread = false
+            $0.snoozedUntil = nil
+            $0.followUpReminderAt = nil
+            $0.followUpSentAt = nil
         }
         if let source, !uids.isEmpty {
             enqueueOp(PendingRemoteOp(kind: .move(uids: uids, from: source, toFolder: .trash)))
@@ -654,16 +698,127 @@ final class MailStore: ObservableObject {
         guard let thread = thread(by: id) else { return }
         let uids = remoteUIDs(for: thread)
         let source = thread.remoteMailbox
+        ReminderCenter.cancelSnooze(threadID: id)
         updateThread(id) {
             $0.folder = .inbox
             $0.unread = false
+            $0.snoozedUntil = nil
         }
         if let source, !uids.isEmpty {
             enqueueOp(PendingRemoteOp(kind: .move(uids: uids, from: source, toFolder: .inbox)))
         }
     }
 
+    // MARK: - Snooze and gentle reminders
+
+    func snooze(_ id: String, until date: Date) {
+        guard let thread = thread(by: id) else { return }
+        let until = max(date, Date().addingTimeInterval(60))
+        let sender = thread.counterpart(me: me).name
+        let subject = thread.subject
+        updateThread(id, invalidateRemote: false) {
+            $0.folder = .snoozed
+            $0.snoozedUntil = until
+        }
+        ReminderCenter.cancelSnooze(threadID: id)
+        ReminderCenter.scheduleSnooze(threadID: id, until: until, sender: sender, subject: subject)
+    }
+
+    func unsnooze(_ id: String) {
+        guard let thread = thread(by: id), thread.folder == .snoozed else { return }
+        ReminderCenter.cancelSnooze(threadID: id)
+        updateThread(id) {
+            $0.folder = .inbox
+            $0.snoozedUntil = nil
+        }
+    }
+
+    func followUpReminderIsSet(_ id: String) -> Bool {
+        thread(by: id)?.followUpReminderAt != nil
+    }
+
+    func setFollowUpReminder(_ id: String, enabled: Bool) {
+        guard let thread = thread(by: id) else { return }
+        let recipient = thread.messages.last?.to.first?.name ?? thread.counterpart(me: me).name
+        let subject = thread.subject
+        var scheduled: Date?
+        updateThread(id, invalidateRemote: false) { thread in
+            if enabled {
+                let date = SnoozeSchedule.followUp()
+                thread.followUpReminderAt = date
+                thread.followUpSentAt = thread.latestMessage.date
+                scheduled = date
+            } else {
+                thread.followUpReminderAt = nil
+                thread.followUpSentAt = nil
+            }
+        }
+        ReminderCenter.cancelFollowUp(threadID: id)
+        if let scheduled {
+            ReminderCenter.scheduleFollowUp(threadID: id, at: scheduled, recipient: recipient, subject: subject)
+        }
+    }
+
+    func updateNotificationSetting(enabled: Bool) {
+        if !enabled {
+            ReminderCenter.cancelAllPending()
+            return
+        }
+        let now = Date()
+        for thread in threads {
+            if thread.folder == .snoozed, let until = thread.snoozedUntil, until > now {
+                ReminderCenter.scheduleSnooze(threadID: thread.id, until: until, sender: thread.counterpart(me: me).name, subject: thread.subject)
+            }
+            if let follow = thread.followUpReminderAt, follow > now {
+                let recipient = thread.messages.last?.to.first?.name ?? ""
+                ReminderCenter.scheduleFollowUp(threadID: thread.id, at: follow, recipient: recipient, subject: thread.subject)
+            }
+        }
+    }
+
+    func processDueReminders(now: Date = Date()) {
+        var copy = threads
+        var changed = false
+        for index in copy.indices {
+            if copy[index].folder == .snoozed, let until = copy[index].snoozedUntil, until <= now {
+                copy[index].folder = .inbox
+                copy[index].snoozedUntil = nil
+                changed = true
+            }
+            if let followAt = copy[index].followUpReminderAt {
+                let sentAt = copy[index].followUpSentAt ?? copy[index].latestMessage.date
+                if hasReply(to: copy[index], after: sentAt, in: copy) {
+                    copy[index].followUpReminderAt = nil
+                    copy[index].followUpSentAt = nil
+                    changed = true
+                    ReminderCenter.cancelFollowUp(threadID: copy[index].id)
+                } else if followAt <= now {
+                    copy[index].followUpReminderAt = nil
+                    copy[index].followUpSentAt = nil
+                    changed = true
+                }
+            }
+        }
+        if changed {
+            threads = copy
+            rebuildCache()
+            save()
+        }
+    }
+
+    private func hasReply(to thread: EmailThread, after date: Date, in list: [EmailThread]) -> Bool {
+        let key = MailSyncService.normalizedSubject(thread.subject)
+        for candidate in list {
+            for message in candidate.messages where message.date > date && message.from.id != me.id {
+                if candidate.id == thread.id { return true }
+                if !key.isEmpty, MailSyncService.normalizedSubject(candidate.subject) == key { return true }
+            }
+        }
+        return false
+    }
+
     func deleteForever(_ id: String) {
+        ReminderCenter.cancelAll(for: id)
         if let thread = thread(by: id) {
             let uids = remoteUIDs(for: thread)
             if let mailbox = thread.remoteMailbox, !uids.isEmpty {
@@ -1043,6 +1198,9 @@ final class MailStore: ObservableObject {
     }
 
     func resetDemoMailbox() {
+        for thread in threads where activeAccountID == MailAccount.demoID {
+            ReminderCenter.cancelAll(for: thread.id)
+        }
         let demoThreads = SeedData.threads()
         writeThreads(demoThreads, to: fileURL)
         if activeAccountID == MailAccount.demoID {

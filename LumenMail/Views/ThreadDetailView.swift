@@ -18,6 +18,8 @@ struct ThreadDetailView: View {
     @State private var composeConfig: ComposeConfig?
     @State private var showDeleteConfirm = false
     @State private var showFocusMode = false
+    @State private var showSnoozePicker = false
+    @State private var snoozeDate = Date().addingTimeInterval(3600)
     @State private var meaning: MeaningResult?
     @State private var showMeaning = false
     @State private var isLoadingMeaning = false
@@ -86,6 +88,79 @@ struct ThreadDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        .sheet(isPresented: $showSnoozePicker) {
+            snoozePickerSheet
+                .presentationDetents([.height(340)])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var snoozePickerSheet: some View {
+        NavigationStack {
+            ZStack {
+                Theme.canvas.ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Snooze until")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        Text("It will wait in Snoozed and come back then.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    DatePicker(
+                        "Return time",
+                        selection: $snoozeDate,
+                        in: Date().addingTimeInterval(300)...,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .datePickerStyle(.compact)
+                    .font(.subheadline)
+                    .padding(16)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Theme.cardStroke, lineWidth: 1)
+                    )
+
+                    Button {
+                        let chosen = max(snoozeDate, Date().addingTimeInterval(60))
+                        store.snooze(threadID, until: chosen)
+                        showSnoozePicker = false
+                        DispatchQueue.main.async { dismiss() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "clock")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Snooze")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(Theme.cream)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Theme.forest, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 0)
+                }
+                .padding(20)
+            }
+            .navigationTitle("Choose a time")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showSnoozePicker = false }
+                }
+            }
+        }
+    }
+
+    private func snooze(_ thread: EmailThread, until date: Date) {
+        store.snooze(thread.id, until: date)
+        dismiss()
     }
 
     // MARK: - Content
@@ -531,6 +606,13 @@ struct ThreadDetailView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.bar)
+        } else if thread.folder == .snoozed {
+            bottomActionButton(title: "Move to Inbox", icon: "tray.and.arrow.down") {
+                store.unsnooze(thread.id)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.bar)
         }
     }
 
@@ -587,6 +669,44 @@ struct ThreadDetailView: View {
                             Label(
                                 thread.unread ? "Mark as read" : "Mark as unread",
                                 systemImage: thread.unread ? "envelope.open" : "envelope.badge"
+                            )
+                        }
+                    }
+
+                    if thread.folder == .snoozed {
+                        Button {
+                            store.unsnooze(thread.id)
+                            dismiss()
+                        } label: {
+                            Label("Move to Inbox", systemImage: "tray.and.arrow.down")
+                        }
+                    } else {
+                        Menu {
+                            Button("Later today") {
+                                snooze(thread, until: SnoozeSchedule.laterToday())
+                            }
+                            Button("Tomorrow") {
+                                snooze(thread, until: SnoozeSchedule.tomorrow())
+                            }
+                            Button("Next week") {
+                                snooze(thread, until: SnoozeSchedule.nextWeek())
+                            }
+                            Button("Choose a time…") {
+                                snoozeDate = Date().addingTimeInterval(3600)
+                                showSnoozePicker = true
+                            }
+                        } label: {
+                            Label("Snooze", systemImage: "clock")
+                        }
+                    }
+
+                    if thread.folder == .sent || (thread.folder != .drafts && thread.latestMessage.from.id == store.me.id) {
+                        Button {
+                            store.setFollowUpReminder(thread.id, enabled: !store.followUpReminderIsSet(thread.id))
+                        } label: {
+                            Label(
+                                store.followUpReminderIsSet(thread.id) ? "Turn off follow-up reminder" : "Remind me if no reply",
+                                systemImage: store.followUpReminderIsSet(thread.id) ? "bell.slash" : "bell"
                             )
                         }
                     }
